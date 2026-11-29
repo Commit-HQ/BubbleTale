@@ -25,7 +25,8 @@
 	} from '#lib/studio/cover.ts';
 	import { drawTalking, opening, type Mouth } from '#lib/studio/mouth.ts';
 	import { decodeVoice, soundContext, speak, wake, type Speaking } from '#lib/studio/sound.ts';
-	import { getImages, type Story } from '#lib/studio/stories.ts';
+	import { getImages, toldVoices, type Story, type Told } from '#lib/studio/stories.ts';
+	import { betweenVoices } from '#lib/studio/timeline.ts';
 	import type { LeafThrough, PageChangeDetail, PageSource } from 'leafthrough';
 	import { onMount } from 'svelte';
 	import type { CanvasTexture } from 'three';
@@ -46,11 +47,10 @@
 		onclose
 	}: { story: Story; t: Messages['app']['book']; back: BackWords; onclose: () => void } = $props();
 
-	/** A page that talks: its picture, the canvas it's drawn on with its mouth, and that canvas as the book's
-	 * texture. The front cover's is drawn on its board. */
+	/** A page that talks: its picture, the canvas it's drawn on with the mouth of the voice heard, and that
+	 * canvas as the book's texture. The front cover's is drawn on its board. */
 	type Talking = {
 		picture: ImageBitmap;
-		mouth: Mouth;
 		canvas: HTMLCanvasElement;
 		context: CanvasRenderingContext2D;
 		texture: CanvasTexture;
@@ -85,7 +85,8 @@
 	let magazine: LeafThrough | undefined;
 	/** The pages that talk, by their place in the story; the front cover is the first. */
 	const talking = new Map<number, Talking>();
-	const voices = new Map<number, Promise<AudioBuffer | undefined>>();
+	/** The voices decoded, by their IDs. */
+	const voices = new Map<string, Promise<AudioBuffer | undefined>>();
 	let addresses: string[] = [];
 	/** The pages drawn for the book: the front cover where it doesn't talk, the endpaper, and the back cover,
 	 * which hangs from its left edge one page at a time, and closes the book on its right edge open on two. */
@@ -116,11 +117,9 @@
 		voice = undefined;
 	}
 
-	function voiceOf(index: number) {
-		const sound = story.pages[index]?.voice;
-		if (!sound) return Promise.resolve(undefined);
-		let decoded = voices.get(index);
-		if (!decoded) voices.set(index, (decoded = decodeVoice(sound)));
+	function hearing(voice: Told) {
+		let decoded = voices.get(voice.id);
+		if (!decoded) voices.set(voice.id, (decoded = decodeVoice(voice.sound)));
 		return decoded;
 	}
 
@@ -134,19 +133,19 @@
 		if (internals && 'needsRender' in internals) internals.needsRender = true;
 	}
 
-	function paint(page: Talking, open: number) {
+	function paint(page: Talking, mouth: Mouth | undefined, open: number) {
 		const { canvas, context } = page;
 		const area = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-		if (page.board) drawFront(context, area, page.board, page.picture, page.mouth, open);
-		else drawTalking(context, page.picture, area, page.mouth, open);
+		if (page.board) drawFront(context, area, page.board, page.picture, mouth, open);
+		else drawTalking(context, page.picture, area, mouth, open);
 		page.texture.needsUpdate = true;
 		redraw();
 	}
 
-	/** Moves a page's mouth with a voice, about thirty times a second, until the returned function shuts it. */
-	function talk(index: number, speaking: Speaking) {
+	/** Moves a mouth on a page with its voice, about thirty times a second, until the returned function shuts it. */
+	function talk(index: number, mouth: Mouth | undefined, speaking: Speaking) {
 		const page = talking.get(index);
-		if (!page) return () => {};
+		if (!page || !mouth) return () => {};
 		let frame = 0;
 		let last = 0;
 		let open = true;
@@ -154,14 +153,14 @@
 			frame = requestAnimationFrame(step);
 			if (now - last < 33) return;
 			last = now;
-			paint(page, opening(speaking.loudness()));
+			paint(page, mouth, opening(speaking.loudness()));
 		};
 		frame = requestAnimationFrame(step);
 		return () => {
 			if (!open) return;
 			open = false;
 			cancelAnimationFrame(frame);
-			paint(page, 0);
+			paint(page, mouth, 0);
 		};
 	}
 
@@ -180,7 +179,12 @@
 		});
 	}
 
-	/** Reads the pages in view aloud, in order, then turns to the next ones, or ends the book. */
+	/** Waits `ms` milliseconds, as the reading `mine`, which a hush cuts short. */
+	function pause(ms: number) {
+		return new Promise((resolve) => (wait = setTimeout(resolve, ms)));
+	}
+
+	/** Reads the pages in view aloud, each voice of each in order, then turns to the next ones, or ends the book. */
 	async function read() {
 		hush();
 		const mine = reading;
@@ -191,20 +195,26 @@
 		let told = false;
 		for (const at of inView) {
 			const index = storyPage(sheets[at]);
-			if (index === undefined) continue;
-			const buffer = await voiceOf(index);
-			if (mine !== reading) return;
-			if (!buffer) continue;
-			told = true;
-			const speaking = speak(buffer);
-			const quiet = talk(index, speaking);
-			voice = { speaking, quiet };
-			await speaking.ended;
-			quiet();
-			if (mine !== reading) return;
-			voice = undefined;
+			const page = index === undefined ? undefined : story.pages[index];
+			if (index === undefined || !page) continue;
+			for (const heard of toldVoices(page)) {
+				const buffer = await hearing(heard);
+				if (mine !== reading) return;
+				if (!buffer) continue;
+				// A moment between one character and the next, as they answer each other.
+				if (told) await pause(betweenVoices * 1000);
+				if (mine !== reading) return;
+				told = true;
+				const speaking = speak(buffer);
+				const quiet = talk(index, heard.mouth, speaking);
+				voice = { speaking, quiet };
+				await speaking.ended;
+				quiet();
+				if (mine !== reading) return;
+				voice = undefined;
+			}
 		}
-		await new Promise((resolve) => (wait = setTimeout(resolve, waitAfter(told))));
+		await pause(waitAfter(told));
 		if (mine !== reading || !magazine) return;
 		if (atEnd(magazine.visiblePages, sheets.length)) {
 			ended = true;
@@ -355,13 +365,14 @@
 				const board = frontBoard(size, cover);
 				const [[single, spread]] = await Promise.all([
 					renderBacks(story, back, size, ['left', 'right'], images),
-					...story.pages.map(async ({ picture, mouth }, index) => {
+					...story.pages.map(async ({ picture, voices: said }, index) => {
 						const image = images.get(picture);
-						if (!image || (!mouth && index > 0)) return;
+						const talks = toldVoices({ voices: said }).some(({ mouth }) => mouth);
+						if (!image || (!talks && index > 0)) return;
 						const bitmap = await createImageBitmap(image);
 						const canvas = canvasOf();
 						const context = canvas.getContext('2d')!;
-						if (!mouth) {
+						if (!talks) {
 							// The front cover, which doesn't talk, is drawn once.
 							drawFront(context, size, board, bitmap, undefined, 0);
 							bitmap.close();
@@ -372,14 +383,13 @@
 						texture.colorSpace = THREE.SRGBColorSpace;
 						const page = {
 							picture: bitmap,
-							mouth,
 							canvas,
 							context,
 							texture,
 							board: index === 0 ? board : undefined
 						};
 						talking.set(index, page);
-						paint(page, 0);
+						paint(page, undefined, 0);
 					})
 				]);
 				const endpaper = canvasOf();

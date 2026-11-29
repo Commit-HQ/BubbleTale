@@ -1,7 +1,8 @@
 // Makes a story's video in a worker, faster than it plays: each page's picture is read from IndexedDB, drawn, and
 // encoded with the browser's own video encoder (WebCodecs), and Mediabunny writes the encoded frames into an MP4
-// file, or a WebM file where the browser can't encode H.264. A page with a mouth is drawn again for every frame,
-// its mouth as open as its voice is loud then; any other page is the same frame for as long as it shows. The
+// file, or a WebM file where the browser can't encode H.264. A page with mouths is drawn again for every frame,
+// the mouth of the voice heard then as open as it's loud; any other page is the same frame for as long as it
+// shows. The
 // pages' voices arrive laid along the story as one row of samples the page decoded, and are encoded beside the
 // pictures, as AAC, or Opus where the browser can't encode that. The covers come drawn by the page (cover.ts):
 // the front without its picture, which goes on it here, and the back. A browser without WebCodecs here, or one that can
@@ -23,14 +24,18 @@ import {
 } from 'mediabunny';
 import { drawFront } from './cover.ts';
 import { decode } from './decode.ts';
-import { drawTalking, loudnessAt, opening, type Mouth } from './mouth.ts';
+import { drawTalking, type Mouth } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { getImage } from './stories.ts';
 import type { Turn } from './timeline.ts';
 
-/** A page as the worker draws it: its place in the video, and, for a mouth that talks, how loud its voice is
- * through time, one value for each of the video's frames (mouth.ts's envelope). */
-export type VideoPage = Turn & { mouth?: Mouth; levels?: Float32Array };
+/** A page as the worker draws it: its place in the video, and, for mouths that talk, the mouth of each told voice
+ * and, for each of the page's frames, which voice is heard, -1 for none, and how far its mouth is open. */
+export type VideoPage = Turn & {
+	mouths?: (Mouth | undefined)[];
+	who?: Int8Array;
+	open?: Float32Array;
+};
 
 export type VideoJob = {
 	pages: VideoPage[];
@@ -126,13 +131,15 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			if (index + 1 < pages.length) next = read(pages[index + 1]);
 			for (let shown = 0; shown < page.frames; shown++) {
 				// A page without a mouth is drawn once and encoded again for each frame, which costs next to nothing.
-				if (shown === 0 || page.mouth) {
+				if (shown === 0 || page.open) {
 					if (page.kind === 'back') {
 						context.drawImage(back, 0, 0, width, height);
 					} else if (picture) {
-						const open = page.levels ? opening(loudnessAt(page.levels, shown / fps, fps)) : 0;
-						if (page.kind === 'cover') drawFront(context, size, front, picture, page.mouth, open);
-						else drawTalking(context, picture, box, page.mouth, open);
+						const who = page.who?.[shown] ?? -1;
+						const mouth = who >= 0 ? page.mouths?.[who] : undefined;
+						const open = page.open?.[shown] ?? 0;
+						if (page.kind === 'cover') drawFront(context, size, front, picture, mouth, open);
+						else drawTalking(context, picture, box, mouth, open);
 					} else {
 						context.fillStyle = '#24224a';
 						context.fillRect(0, 0, width, height);

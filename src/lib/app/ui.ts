@@ -28,3 +28,10 @@ export const softButton =
 /** A dialog in the middle of the screen, over the dimmed page. */
 export const modal =
 	'm-auto w-[calc(100%-2rem)] max-w-md rounded-4xl bg-white p-7 text-ink shadow-2xl shadow-indigo-950/30 backdrop:bg-ink/40';
+
+/**
+ * The colours of a page's voices, the characters that talk on it, in order: the first is the talk button's
+ * yellow, then sky, pink, and mint, from the logo. A voice's button and its mouth's line while mouths are drawn
+ * have its colour.
+ */
+export const voiceColours = ['#ffc54d', '#3fb8ff', '#ff6fb1', '#5fd8b0'];

@@ -1,5 +1,6 @@
 // The studio's state: the story being made, its pages, which one is open, and whether the camera is taking a
-// new page or a page is looked at, told, and given a mouth. The first page is the book's front cover, whose
+// new page or a page is looked at, told, and given a mouth. A page can have a few voices, characters that talk one
+// after another, each with its own mouth: one of them is chosen, and the talk button and the mouth are its. The first page is the book's front cover, whose
 // colour and pattern are chosen here too. The camera, the microphone, and the files on the
 // device are each their own module; this joins them up for the page (src/routes/(app)/[[locale=locale]]/story).
 // Browser-only.
@@ -40,13 +41,19 @@ import {
 	getStory,
 	getThumbs,
 	keepStories,
+	mostVoices,
+	removeVoice,
 	replacePicture,
 	setCover,
 	setMouth,
 	setVoice,
+	toldVoices,
+	withVoice,
 	type Page,
-	type Story
+	type Story,
+	type Voice
 } from './stories.ts';
+import { betweenVoices } from './timeline.ts';
 import { openMicrophone, VoiceRecorder } from './voice.ts';
 
 /** What the stage shows: the camera, taking a page, or a page to look at and tell. */
@@ -89,8 +96,11 @@ export class Studio {
 	/** Whether the talk button is held and the microphone records, and what went wrong with it. */
 	recording = $state(false);
 	voiceProblem = $state<CameraProblem>();
-	/** Whether the open page's voice is playing. */
+	/** Which of the open page's voices is chosen, by its place; one past the last is a new voice, not yet told. */
+	voiceAt = $state(0);
+	/** Whether the open page's voices are playing, and which one is heard now. */
 	speaking = $state(false);
+	speakingAt = $state<number>();
 	/** Whether a finger is to draw the open page's mouth. */
 	drawingMouth = $state(false);
 	/** Whether the front cover's colour and pattern are being chosen. */
@@ -112,7 +122,12 @@ export class Studio {
 	/** Whether the talk button was let go before the microphone had opened. */
 	#released = false;
 	#voice: Speaking | undefined;
-	#voices = new Map<string, AudioBuffer>();
+	/** Each hearing of a page's voices takes a new number, and stopping it does too. */
+	#hearing = 0;
+	/** The voices decoded, by their IDs. */
+	#heard = new Map<string, AudioBuffer>();
+	/** The voice the microphone is recording for: the page's ID and the voice's. */
+	#telling: { page: string; voice: string } | undefined;
 	/** The covers as last chosen, which the stage shows at once, ahead of the story as it's written back. */
 	#cover = $state<Cover>();
 
@@ -128,6 +143,18 @@ export class Studio {
 
 	get page(): Page | undefined {
 		return this.pages[this.index]?.page;
+	}
+
+	/** The open page's chosen voice, or nothing when a new one is chosen. */
+	get voice(): Voice | undefined {
+		return this.page?.voices[this.voiceAt];
+	}
+
+	/** The mouth that moves now: the chosen voice's while it's told, or the one heard as the page plays. */
+	get activeMouth() {
+		if (this.recording) return this.voice?.mouth;
+		if (this.speakingAt !== undefined) return this.page?.voices[this.speakingAt]?.mouth;
+		return undefined;
 	}
 
 	/** How the story's covers look, once it has a page. */
@@ -229,6 +256,7 @@ export class Studio {
 	/** The camera, for a new page after the open one. */
 	newPage() {
 		this.#stopVoice();
+		this.voiceAt = 0;
 		this.drawingMouth = false;
 		this.decorating = false;
 		this.retaking = false;
@@ -255,6 +283,7 @@ export class Studio {
 	async select(index: number) {
 		if (index < 0 || index >= this.pages.length) return;
 		this.#stopVoice();
+		this.voiceAt = 0;
 		this.drawingMouth = false;
 		this.decorating = false;
 		this.index = index;
@@ -292,9 +321,11 @@ export class Studio {
 		if (this.retaking && this.page) {
 			const page = this.page;
 			const at = this.index;
-			const { mouth: _, ...rest } = page;
+			// The mouths were drawn on the old picture, so they go, and a voice that was only a mouth with them.
+			const voices = toldVoices(page).map(({ mouth: _, ...voice }) => voice);
+			this.voiceAt = 0;
 			// The old thumbnail stays in the strip until the new one is made.
-			this.pages[at] = { ...this.pages[at], page: { ...rest, picture } };
+			this.pages[at] = { ...this.pages[at], page: { ...page, picture, voices } };
 			this.retaking = false;
 			this.view = 'page';
 			this.picture = shown;
@@ -307,11 +338,12 @@ export class Studio {
 			return;
 		}
 
-		const page: Page = { id: crypto.randomUUID(), picture };
+		const page: Page = { id: crypto.randomUUID(), picture, voices: [] };
 		const after = this.page?.id;
 		const at = this.pages.length ? this.index + 1 : 0;
 		this.pages.splice(at, 0, { page });
 		this.index = at;
+		this.voiceAt = 0;
 		this.view = 'page';
 		this.picture = shown;
 		const starting = !this.story;
@@ -343,11 +375,55 @@ export class Studio {
 	/** Called with a new story's ID as its first page is taken. */
 	onStarted: ((id: string) => void) | undefined;
 
+	/** Chooses one of the open page's voices, and plays it, so it's heard whose it is. */
+	chooseVoice(at: number) {
+		const page = this.page;
+		if (!page || at < 0 || at >= page.voices.length || this.recording) return;
+		this.#stopVoice();
+		this.drawingMouth = false;
+		this.voiceAt = at;
+		if (page.voices[at].sound) void this.hear(at);
+	}
+
+	/** Chooses a new voice for the open page, for another character to talk, while there's room for one. */
+	addVoice() {
+		const page = this.page;
+		if (!page || page.voices.length >= mostVoices || this.recording) return;
+		this.#stopVoice();
+		this.drawingMouth = false;
+		this.voiceAt = page.voices.length;
+	}
+
+	/** Whether the open page has room for another voice. */
+	get roomForVoice() {
+		return Boolean(this.page && this.page.voices.length < mostVoices);
+	}
+
+	/** Changes the open page's chosen voice, or adds it, both on the page and on the device. */
+	#changeVoice(
+		change: (voice: Voice) => Voice | undefined,
+		write: (storyId: string, pageId: string, voiceId: string) => Promise<Story | undefined>
+	) {
+		const page = this.page;
+		if (!page || !this.story) return;
+		const id = this.voice?.id ?? crypto.randomUUID();
+		const voices = withVoice(page.voices, id, change);
+		this.pages[this.index] = { ...this.pages[this.index], page: { ...page, voices } };
+		const story = this.story.id;
+		this.#write(async () => {
+			const saved = await write(story, page.id, id);
+			if (saved) this.story = saved;
+		});
+		const at = voices.findIndex((voice) => voice.id === id);
+		this.voiceAt = at < 0 ? Math.max(0, Math.min(this.voiceAt, voices.length - 1)) : at;
+	}
+
 	/** The talk button is pressed: the microphone opens and records until it's let go. */
 	async startTalking() {
 		if (!this.page || this.recording) return;
 		wake();
 		this.#stopVoice();
+		this.#telling = { page: this.page.id, voice: this.voice?.id ?? crypto.randomUUID() };
 		this.voiceProblem = undefined;
 		this.#released = false;
 		listen(true);
@@ -368,26 +444,35 @@ export class Studio {
 		}
 	}
 
-	/** The talk button is let go: what was said becomes the page's voice, and plays back. */
+	/** The talk button is let go: what was said becomes the chosen voice, and plays back. */
 	async stopTalking(locale: { told: (index: number) => string; coverTold: string }) {
 		this.#released = true;
 		if (!this.recording) return;
-		const page = this.page!;
+		const telling = this.#telling;
 		const at = this.index;
 		const sound = await this.#endRecording(true);
-		if (!sound) return;
-		const voice = await decodeVoice(sound);
-		if (!voice || voice.duration < shortestVoice) return;
-		const seconds = voice.duration;
-		this.#voices.set(page.id, voice);
-		const told = { ...page, voice: sound, seconds };
-		if (this.pages[at]?.page.id === page.id) this.pages[at] = { ...this.pages[at], page: told };
+		if (!sound || !telling) return;
+		const decoded = await decodeVoice(sound);
+		if (!decoded || decoded.duration < shortestVoice) return;
+		const seconds = decoded.duration;
+		this.#heard.set(telling.voice, decoded);
+		const index = this.pages.findIndex(({ page }) => page.id === telling.page);
+		if (index < 0 || !this.story) return;
+		const page = this.pages[index].page;
+		const voices = withVoice(page.voices, telling.voice, (voice) => ({ ...voice, sound, seconds }));
+		this.pages[index] = { ...this.pages[index], page: { ...page, voices } };
+		const story = this.story.id;
 		this.#write(async () => {
-			const saved = await setVoice(this.story!.id, page.id, { sound, seconds });
+			const saved = await setVoice(story, page.id, telling.voice, { sound, seconds });
 			if (saved) this.story = saved;
 		});
 		this.announcement = at ? locale.told(at) : locale.coverTold;
-		if (this.page?.id === page.id) this.hear();
+		if (this.page?.id !== page.id) return;
+		const told = voices.findIndex((voice) => voice.id === telling.voice);
+		if (told >= 0) {
+			this.voiceAt = told;
+			void this.hear(told);
+		}
 	}
 
 	async #endRecording(keep: boolean) {
@@ -401,29 +486,48 @@ export class Studio {
 		return keep ? sound : undefined;
 	}
 
-	/** Plays the open page's voice, or stops it if it plays. */
-	async hear() {
-		if (this.speaking) return this.#stopVoice();
+	/**
+	 * Plays the open page's voices one after another, each moving its own mouth, or only the voice at `only`; or
+	 * stops them if they play.
+	 */
+	async hear(only?: number) {
+		if (this.speaking && only === undefined) return this.#stopVoice();
+		this.#stopVoice();
 		const page = this.page;
-		if (!page?.voice) return;
+		if (!page) return;
+		const run = this.#hearing;
+		const heard = page.voices
+			.map((voice, at) => ({ voice, at }))
+			.filter(({ voice, at }) => voice.sound && (only === undefined || at === only));
+		if (!heard.length) return;
 		wake();
-		const voice = this.#voices.get(page.id) ?? (await decodeVoice(page.voice));
-		if (!voice || this.page?.id !== page.id) return;
-		this.#voices.set(page.id, voice);
-		const speaking = speak(voice);
-		this.#voice = speaking;
 		this.speaking = true;
-		await speaking.ended;
-		if (this.#voice === speaking) {
-			this.#voice = undefined;
-			this.speaking = false;
+		for (const [step, { voice, at }] of heard.entries()) {
+			const decoded = this.#heard.get(voice.id) ?? (await decodeVoice(voice.sound!));
+			if (run !== this.#hearing || this.page?.id !== page.id) return;
+			if (!decoded) continue;
+			this.#heard.set(voice.id, decoded);
+			if (step > 0) {
+				await new Promise((resolve) => setTimeout(resolve, betweenVoices * 1000));
+				if (run !== this.#hearing) return;
+			}
+			const speaking = speak(decoded);
+			this.#voice = speaking;
+			this.speakingAt = at;
+			await speaking.ended;
+			if (run !== this.#hearing) return;
 		}
+		this.#voice = undefined;
+		this.speaking = false;
+		this.speakingAt = undefined;
 	}
 
 	#stopVoice() {
+		this.#hearing++;
 		this.#voice?.stop();
 		this.#voice = undefined;
 		this.speaking = false;
+		this.speakingAt = undefined;
 	}
 
 	/** How far the open page's mouth is open now, from the microphone while it records, or the voice as it plays. */
@@ -438,17 +542,26 @@ export class Studio {
 		return this.#listening?.loudness() ?? 0;
 	}
 
-	/** Gives the open page the mouth just drawn, or takes it away with none. */
+	/** Gives the chosen voice the mouth just drawn, or takes it away with none, and plays the voice with it. */
 	setMouth(mouth: Mouth | undefined) {
-		const page = this.page;
-		if (!page) return;
+		if (!this.page) return;
 		this.drawingMouth = false;
-		this.pages[this.index] = { ...this.pages[this.index], page: { ...page, mouth } };
-		this.#write(async () => {
-			const saved = await setMouth(this.story!.id, page.id, mouth);
-			if (saved) this.story = saved;
-		});
-		if (mouth && page.voice) void this.hear();
+		this.#changeVoice(
+			({ mouth: _, ...voice }) => (mouth ? { ...voice, mouth } : voice.sound ? voice : undefined),
+			(story, page, voice) => setMouth(story, page, voice, mouth)
+		);
+		if (mouth && this.voice?.sound) void this.hear(this.voiceAt);
+	}
+
+	/** Takes the chosen voice off the open page, with its mouth. */
+	removeVoice() {
+		if (!this.voice) return;
+		this.#stopVoice();
+		this.drawingMouth = false;
+		this.#changeVoice(
+			() => undefined,
+			(story, page, voice) => removeVoice(story, page, voice)
+		);
 	}
 
 	/** Gives the front cover the colour or the pattern a child picked. */

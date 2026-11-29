@@ -2,11 +2,13 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { cloths, type Cover } from '#lib/studio/cover.ts';
+	import { isTold, toldVoices } from '#lib/studio/stories.ts';
 	import type { Size } from '#lib/studio/geometry.ts';
 	import type { PageView } from '#lib/studio/studio.svelte.ts';
 
 	// The story's pages in a row, in the order they're read: each its thumbnail and number, with a yellow
-	// microphone once it's told and a smile once it has a mouth. The first is the front cover, on its board's
+	// microphone once it's told, with how many characters talk where it's more than one, and a smile once it has a
+	// mouth. The first is the front cover, on its board's
 	// colour, with a book instead of a number. A tap opens a page; the last tile takes a new one.
 	let {
 		pages,
@@ -48,6 +50,7 @@
 	{#each pages as { page, thumb }, at (page.id)}
 		{@const open = !live && at === index}
 		{@const board = at === 0 && cover ? cloths[cover.colour].board : undefined}
+		{@const told = toldVoices(page).length}
 		<li class="shrink-0">
 			<button
 				type="button"
@@ -56,7 +59,7 @@
 					: 'opacity-80 ring-1 ring-white/15 hover:opacity-100'} {board ? 'p-1 pl-2' : ''}"
 				style:aspect-ratio={ratio}
 				style:background-color={board}
-				aria-label={at ? t.page(at, Boolean(page.voice)) : t.coverPage(Boolean(page.voice))}
+				aria-label={at ? t.page(at, isTold(page)) : t.coverPage(isTold(page))}
 				aria-current={open}
 				onclick={() => onselect(at)}
 			>
@@ -75,14 +78,19 @@
 					{#if at}{at}{:else}<Icon name="bookOpen" class="my-1 size-4" />{/if}
 				</span>
 				<span class="absolute top-1 right-1 flex gap-1" aria-hidden="true">
-					{#if page.mouth}
+					{#if page.voices.some(({ mouth }) => mouth)}
 						<span class="grid size-6 place-items-center rounded-full bg-pink text-night">
 							<Icon name="smile" class="size-4" />
 						</span>
 					{/if}
-					{#if page.voice}
-						<span class="grid size-6 place-items-center rounded-full bg-sun text-night">
-							<Icon name="mic" class="size-4" />
+					{#if told}
+						<span
+							class="grid h-6 min-w-6 place-items-center gap-0.5 rounded-full bg-sun px-1 font-display text-sm font-bold text-night {told >
+							1
+								? 'grid-flow-col'
+								: ''}"
+						>
+							<Icon name="mic" class="size-4" />{#if told > 1}{told}{/if}
 						</span>
 					{/if}
 				</span>

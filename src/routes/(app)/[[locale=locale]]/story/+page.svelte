@@ -10,19 +10,21 @@
 	import Stage from '#lib/app/Stage.svelte';
 	import TalkButton from '#lib/app/TalkButton.svelte';
 	import VideoDialog from '#lib/app/VideoDialog.svelte';
-	import { pillButton, roundButton, smallButton } from '#lib/app/ui.ts';
+	import VoiceChips from '#lib/app/VoiceChips.svelte';
+	import { pillButton, roundButton, smallButton, voiceColours } from '#lib/app/ui.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatDate, messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
 	import { wake } from '#lib/studio/sound.ts';
-	import type { Story } from '#lib/studio/stories.ts';
+	import { isTold, type Story } from '#lib/studio/stories.ts';
 	import { Studio, shutterRest } from '#lib/studio/studio.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
 	// The studio, where a story is made page by page: the camera takes a page's picture, the yellow button held
 	// down tells it, and a line across a mouth makes the picture talk. The first page is the book's front cover,
-	// told with the story's name and decorated with a colour and a pattern. A tablet held landscape has the big
+	// told with the story's name and decorated with a colour and a pattern. Several characters can talk on a page,
+	// one after another, each with its own voice and mouth. A tablet held landscape has the big
 	// buttons down the side, a phone held upright under the page, where thumbs reach. The story in the address
 	// opens at its last page; without one, the first picture starts a new story, which the address then names,
 	// so going back to it or reloading returns to it. `read` in the address opens the story as a book.
@@ -37,9 +39,23 @@
 	let asking = $state(false);
 	/** Whether the open page is about to be deleted, and whether that asks the sum first. */
 	let removing = $state(false);
+	/** Whether the open page's chosen voice is about to be deleted. */
+	let removingVoice = $state(false);
 
 	const live = $derived(studio.view === 'camera');
-	const told = $derived(studio.pages.filter(({ page }) => page.voice).length);
+	const told = $derived(studio.pages.filter(({ page }) => isTold(page)).length);
+	/** Whether the open page has something told on it. */
+	const pageTold = $derived(Boolean(studio.page && isTold(studio.page)));
+	/** Whether someone else is about to talk on a page that has a voice already. */
+	const another = $derived(
+		Boolean(studio.page?.voices.length && studio.voiceAt >= studio.page.voices.length)
+	);
+	/** The talk button's colour where a page has more than one voice, or is about to. */
+	const talkColour = $derived(
+		studio.page && (studio.page.voices.length > 1 || another)
+			? voiceColours[studio.voiceAt % voiceColours.length]
+			: undefined
+	);
 	const hint = $derived(
 		live
 			? studio.retaking
@@ -49,15 +65,17 @@
 				: studio.pages.length
 					? ''
 					: t.studio.hints.first
-			: studio.onCover
-				? studio.page?.voice
-					? studio.pages.length > 1
+			: another
+				? t.studio.hints.newVoice
+				: studio.onCover
+					? pageTold
+						? studio.pages.length > 1
+							? t.studio.hints.next
+							: t.studio.hints.afterCover
+						: t.studio.hints.cover
+					: pageTold
 						? t.studio.hints.next
-						: t.studio.hints.afterCover
-					: t.studio.hints.cover
-				: studio.page?.voice
-					? t.studio.hints.next
-					: t.studio.hints.talk
+						: t.studio.hints.talk
 	);
 	/** The back cover's words, for the book and the video. */
 	const backWords = (story: Story) => ({
@@ -99,7 +117,7 @@
 	/** Space or Enter takes a picture while the camera shows, unless a button has the focus and takes it. */
 	function keys(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey) return;
-		if (reading || saving || asking || removing || !live) return;
+		if (reading || saving || asking || removing || removingVoice || !live) return;
 		if (event.key !== ' ' && event.key !== 'Enter') return;
 		if ((event.target as Element).closest?.('button, a, input, select, textarea')) return;
 		event.preventDefault();
@@ -215,7 +233,7 @@
 				/>
 			{:else if !live && studio.drawingMouth}
 				<p class="mr-2 font-display text-lg font-semibold">{t.studio.mouthHint}</p>
-				{#if studio.page?.mouth}
+				{#if studio.voice?.mouth}
 					<button
 						type="button"
 						class={smallButton}
@@ -233,13 +251,26 @@
 					<Icon name="check" class="size-5" />{t.studio.mouthDone}
 				</button>
 			{:else if !live && studio.page}
-				{#if hint}<p class="mr-2 max-w-sm text-center text-white/75 max-sm:hidden">{hint}</p>{/if}
+				{#if studio.page.voices.length}
+					<VoiceChips
+						voices={studio.page.voices}
+						chosen={studio.voiceAt}
+						speaking={studio.speakingAt}
+						room={studio.roomForVoice}
+						disabled={studio.recording}
+						t={t.studio}
+						onchoose={(at) => studio.chooseVoice(at)}
+						onadd={() => studio.addVoice()}
+						onremove={() => (removingVoice = true)}
+					/>
+				{/if}
+				{#if hint}<p class="mx-2 max-w-sm text-center text-white/75 max-sm:hidden">{hint}</p>{/if}
 				<button
 					type="button"
 					class={smallButton}
 					aria-label={studio.speaking ? t.studio.stopHearing : t.studio.hear}
 					aria-pressed={studio.speaking}
-					disabled={!studio.page.voice || studio.recording}
+					disabled={!pageTold || studio.recording}
 					onclick={() => studio.hear()}
 				>
 					<Icon name={studio.speaking ? 'square' : 'volume2'} class="size-6" />
@@ -259,7 +290,7 @@
 					type="button"
 					class={smallButton}
 					aria-label={t.studio.mouth}
-					aria-pressed={Boolean(studio.page.mouth)}
+					aria-pressed={Boolean(studio.voice?.mouth)}
 					disabled={studio.recording}
 					onclick={() => (studio.drawingMouth = true)}
 				>
@@ -338,10 +369,11 @@
 				onclick={shutter}
 			/>
 			<TalkButton
-				label={studio.page?.voice ? t.studio.talkAgain : t.studio.talk}
+				label={studio.voice?.sound ? t.studio.talkAgain : t.studio.talk}
 				recording={studio.recording}
 				loudness={() => studio.loudness()}
-				told={Boolean(studio.page?.voice)}
+				told={Boolean(studio.voice?.sound)}
+				colour={talkColour}
 				disabled={!studio.page || studio.drawingMouth}
 				onstart={() => studio.startTalking()}
 				onend={() => studio.stopTalking(t.studio)}
@@ -375,6 +407,17 @@
 		gate={studio.settings.guard ? t.gate : undefined}
 		onconfirm={() => studio.deletePage(t.studio)}
 		onclose={() => (removing = false)}
+	/>
+{/if}
+
+{#if removingVoice}
+	<ConfirmDialog
+		title={t.studio.removeVoiceTitle}
+		copy={t.studio.removeVoiceCopy}
+		confirm={t.studio.removeVoiceConfirm}
+		cancel={t.studio.keepVoice}
+		onconfirm={() => studio.removeVoice()}
+		onclose={() => (removingVoice = false)}
 	/>
 {/if}
 

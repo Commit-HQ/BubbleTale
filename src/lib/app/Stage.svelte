@@ -6,11 +6,13 @@
 	import { fit } from '#lib/studio/geometry.ts';
 	import { drawTalking, isMouth, normalize, type Mouth, type Point } from '#lib/studio/mouth.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
+	import { voiceColours } from './ui.ts';
 
 	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
 	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
-	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). While a
-	// mouth is drawn, a finger drags a line across it, and a hand shows how. Before the camera shows, a bear says
+	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). A page with
+	// several voices moves the mouth of the one heard. While a mouth is drawn, a finger drags a line across it, a
+	// hand shows how, and the mouths the page has show as lines in their voices' colours. Before the camera shows, a bear says
 	// what to do, in the largest words the studio shows, which are in the page as it loads.
 	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
 
@@ -47,16 +49,34 @@
 		if (canvas.height !== height) canvas.height = height;
 		const context = canvas.getContext('2d')!;
 		const area = { x: 0, y: 0, width, height };
-		const mouth = studio.drawingMouth ? undefined : studio.page?.mouth;
+		const mouth = studio.drawingMouth ? undefined : studio.activeMouth;
 		const cover = studio.onCover ? studio.cover : undefined;
 		if (cover) {
 			const board = frontBoard(area, cover);
 			drawFront(context, area, board, picture, mouth, studio.mouthOpen());
 		} else drawTalking(context, picture, area, mouth, studio.mouthOpen());
+		if (studio.drawingMouth) {
+			const on = cover ? pictureBox(area) : area;
+			studio.page?.voices.forEach((voice, at) => {
+				if (!voice.mouth) return;
+				const chosen = at === studio.voiceAt;
+				context.save();
+				context.lineCap = 'round';
+				context.strokeStyle = voiceColours[at % voiceColours.length];
+				context.globalAlpha = chosen && draft ? 0.35 : chosen ? 1 : 0.7;
+				context.lineWidth = (chosen ? 9 : 6) * ratio;
+				context.beginPath();
+				context.moveTo(on.x + voice.mouth.a.x * on.width, on.y + voice.mouth.a.y * on.height);
+				context.lineTo(on.x + voice.mouth.b.x * on.width, on.y + voice.mouth.b.y * on.height);
+				context.stroke();
+				context.restore();
+			});
+		}
 		if (draft) {
 			context.save();
 			context.lineCap = 'round';
-			context.strokeStyle = 'rgb(255 90 95 / 0.6)';
+			// In the colour of the voice whose mouth it is.
+			context.strokeStyle = voiceColours[studio.voiceAt % voiceColours.length];
 			context.lineWidth = 18 * ratio;
 			context.beginPath();
 			context.moveTo(draft.a.x * ratio, draft.a.y * ratio);
@@ -73,7 +93,9 @@
 	$effect(() => {
 		void [
 			studio.picture,
-			studio.page?.mouth,
+			studio.page?.voices,
+			studio.voiceAt,
+			studio.speakingAt,
 			studio.drawingMouth,
 			draft,
 			box,

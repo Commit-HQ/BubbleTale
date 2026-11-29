@@ -172,7 +172,8 @@ export const hr: Messages = {
 				talk: 'Sad drži žuti gumb i ispričaj što se događa.',
 				next: 'Škljocni sljedeću stranicu ili čitaj svoju knjigu!',
 				retake: 'Škljocni ovu stranicu ponovno.',
-				retakeCover: 'Škljocni naslovnicu ponovno.'
+				retakeCover: 'Škljocni naslovnicu ponovno.',
+				newVoice: 'Sad može progovoriti netko drugi: drži gumb i reci što on kaže!'
 			},
 			talk: 'Drži i pričaj',
 			talkAgain: 'Drži i ispričaj ponovno',
@@ -183,6 +184,15 @@ export const hr: Messages = {
 			mouthHint: 'Prstom povuci crtu preko usta',
 			mouthRemove: 'Makni usta',
 			mouthDone: 'Gotovo',
+			voices: 'Tko govori',
+			voice: (index: number, told: boolean) => `Glas ${index}${told ? '' : ', još neispričan'}`,
+			addVoice: 'Neka progovori netko drugi',
+			removeVoice: 'Obriši ovaj glas',
+			removeVoiceTitle: 'Obrisati ovaj glas?',
+			removeVoiceCopy:
+				'S njim nestaju ono što je rekao i njegova usta. Ostali glasovi stranice ostaju.',
+			removeVoiceConfirm: 'Obriši',
+			keepVoice: 'Ostavi ga',
 			decorate: 'Ukrasi korice',
 			decorateDone: 'Gotovo',
 			coverColour: 'Boja korica',

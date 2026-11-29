@@ -173,7 +173,8 @@ export const en = {
 				talk: 'Now hold the yellow button and tell what happens.',
 				next: 'Snap the next page, or read your book!',
 				retake: 'Snap this page again.',
-				retakeCover: 'Snap the cover again.'
+				retakeCover: 'Snap the cover again.',
+				newVoice: 'Now someone else can talk: hold the button and say what they say!'
 			},
 			talk: 'Hold and tell',
 			talkAgain: 'Hold and tell it again',
@@ -184,6 +185,15 @@ export const en = {
 			mouthHint: 'Draw a line across the mouth with your finger',
 			mouthRemove: 'Take the mouth away',
 			mouthDone: 'Done',
+			/** A page's voices: the characters that talk on it, one after another, each with its own mouth. */
+			voices: 'Who talks',
+			voice: (index: number, told: boolean) => `Voice ${index}${told ? '' : ', not told yet'}`,
+			addVoice: 'Someone else talks',
+			removeVoice: 'Delete this voice',
+			removeVoiceTitle: 'Delete this voice?',
+			removeVoiceCopy: 'What it said, and its mouth, go with it. The page’s other voices stay.',
+			removeVoiceConfirm: 'Delete',
+			keepVoice: 'Keep it',
 			/** The front cover's colour and pattern, which the child picks: nothing is drawn on the screen. */
 			decorate: 'Decorate the cover',
 			decorateDone: 'Done',

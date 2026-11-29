@@ -1,7 +1,7 @@
 // The stories a device keeps, in IndexedDB, which pages and workers share: each story's record, and each of its
 // pages' pictures as two JPEG files, the picture itself and its thumbnail for the strip. Records and files are
-// in separate stores, so opening a story reads its small thumbnails and never every full picture. A page's voice
-// is part of the story's record: the browser keeps such a file beside the record and reads it only when it's
+// in separate stores, so opening a story reads its small thumbnails and never every full picture. A page's voices
+// are part of the story's record: the browser keeps such files beside the record and reads one only when it's
 // played. Nothing here leaves the device.
 //
 // Every change is one transaction: a picture's files arrive together with its page, so a story never names a
@@ -11,16 +11,29 @@
 import type { Cover } from './cover.ts';
 import type { Mouth } from './mouth.ts';
 
+/**
+ * One of the characters that talk on a page: what was said, recorded while the talk button was held, and the
+ * line across the mouth that says it (mouth.ts). A voice may have its mouth before it's told.
+ */
+export type Voice = {
+	/** The voice's own ID, which stays when it's told again. */
+	id: string;
+	/** What was said, in whatever sound file the browser records, and how long it is. */
+	sound?: Blob;
+	seconds?: number;
+	mouth?: Mouth;
+};
+
+/** A voice that has been told. */
+export type Told = Voice & { sound: Blob; seconds: number };
+
 export type Page = {
 	/** The page's own ID, which stays when its picture is taken again. */
 	id: string;
 	/** Its picture's files, by this ID in the `images` and `thumbs` stores. A new picture gets a new ID. */
 	picture: string;
-	/** What the child said on this page, in whatever sound file the browser records, and how long it is. */
-	voice?: Blob;
-	seconds?: number;
-	/** The line across a mouth that talks with the voice (mouth.ts). */
-	mouth?: Mouth;
+	/** The characters that talk on it, in the order they're heard. */
+	voices: Voice[];
 };
 
 export type Story = {
@@ -37,9 +50,58 @@ export type Story = {
 	cover?: Cover;
 };
 
-/** How many of a story's pages have a voice. */
-export const voiced = (story: Pick<Story, 'pages'>) =>
-	story.pages.filter((page) => page.voice).length;
+/** How many characters can talk on one page: enough for a conversation, few enough to tell apart. */
+export const mostVoices = 4;
+
+/** A page's voices that have been told, in the order they're heard. */
+export const toldVoices = (page: Pick<Page, 'voices'>) =>
+	page.voices.filter((voice): voice is Told => Boolean(voice.sound && voice.seconds));
+
+/** Whether anything was told on a page. */
+export const isTold = (page: Pick<Page, 'voices'>) => toldVoices(page).length > 0;
+
+/** How many of a story's pages have something told on them. */
+export const voiced = (story: Pick<Story, 'pages'>) => story.pages.filter(isTold).length;
+
+/** A page as BubbleTale 0.1 kept it, with one voice and one mouth, or as it's kept now. */
+type KeptPage = Omit<Page, 'voices'> & {
+	voices?: Voice[];
+	voice?: Blob;
+	seconds?: number;
+	mouth?: Mouth;
+};
+
+/** A page as it's kept now: one from 0.1 has its voice and mouth as its only voice. */
+export function pageOf(kept: KeptPage): Page {
+	const { voices, voice, seconds, mouth, ...page } = kept;
+	if (voices) return { ...page, voices };
+	if (!voice && !mouth) return { ...page, voices: [] };
+	const only: Voice = { id: page.id };
+	if (voice) Object.assign(only, { sound: voice, seconds: seconds ?? 0 });
+	if (mouth) only.mouth = mouth;
+	return { ...page, voices: [only] };
+}
+
+/** A story with its pages as they're kept now. */
+function storyOf(story: Story): Story {
+	return { ...story, pages: story.pages.map(pageOf) };
+}
+
+/**
+ * Changes one voice of a page's voices, by its ID, or adds it after the others with what `change` gives it.
+ * `change` gets the voice as it is, or an empty one, and returns it changed, or undefined to take it out.
+ */
+export function withVoice(
+	voices: Voice[],
+	id: string,
+	change: (voice: Voice) => Voice | undefined
+): Voice[] {
+	const at = voices.findIndex((voice) => voice.id === id);
+	const changed = change(at < 0 ? { id } : voices[at]);
+	if (at < 0) return changed && voices.length < mostVoices ? [...voices, changed] : voices;
+	if (!changed) return voices.filter((voice) => voice.id !== id);
+	return voices.map((voice, index) => (index === at ? changed : voice));
+}
 
 const name = 'bubbletale';
 const version = 1;
@@ -111,7 +173,7 @@ async function changeStory(
 	const reading = stories.get(id) as IDBRequest<Story | undefined>;
 	reading.onsuccess = () => {
 		const story = reading.result;
-		saved = story && change(story, transaction);
+		saved = story && change(storyOf(story), transaction);
 		if (saved) stories.put(saved);
 	};
 	await done(transaction);
@@ -139,7 +201,9 @@ function changePage(
  * once it hasn't changed for a minute: a story just started gets its first page a moment after its record.
  */
 export async function listStories(): Promise<Story[]> {
-	const stories = await read<Story[]>('stories', (t) => t.objectStore('stories').getAll());
+	const stories = (await read<Story[]>('stories', (t) => t.objectStore('stories').getAll())).map(
+		storyOf
+	);
 	const empty = stories.filter(
 		(story) => story.pages.length === 0 && story.updated < Date.now() - 60000
 	);
@@ -147,8 +211,9 @@ export async function listStories(): Promise<Story[]> {
 	return stories.filter((story) => story.pages.length > 0).sort((a, b) => b.created - a.created);
 }
 
-export function getStory(id: string) {
-	return read<Story | undefined>('stories', (t) => t.objectStore('stories').get(id));
+export async function getStory(id: string) {
+	const story = await read<Story | undefined>('stories', (t) => t.objectStore('stories').get(id));
+	return story && storyOf(story);
 }
 
 /** Saves a new story, which gets its pages with `addPage`. */
@@ -162,11 +227,12 @@ export async function createStory(story: Story) {
  * it has been deleted. */
 export function addPage(
 	storyId: string,
-	page: { id: string; picture: string },
+	added: { id: string; picture: string },
 	files: { image: Blob; thumb: Blob },
 	after?: string
 ) {
 	return changeStory(storyId, (story, transaction) => {
+		const page: Page = { id: added.id, picture: added.picture, voices: [] };
 		transaction.objectStore('images').put(files.image, page.picture);
 		transaction.objectStore('thumbs').put(files.thumb, page.picture);
 		const at = after === undefined ? -1 : story.pages.findIndex(({ id }) => id === after);
@@ -178,41 +244,60 @@ export function addPage(
 	});
 }
 
-/** Gives a page a new picture, keeping its voice, and deletes the old picture's files. A mouth drawn on the old
- * picture goes with it. */
+/** Gives a page a new picture, keeping its voices, and deletes the old picture's files. The mouths drawn on the
+ * old picture go with it, and so does a voice that was only a mouth. */
 export function replacePicture(
 	storyId: string,
 	pageId: string,
 	picture: string,
 	files: { image: Blob; thumb: Blob }
 ) {
-	return changePage(storyId, pageId, ({ mouth: _, ...page }, transaction) => {
+	return changePage(storyId, pageId, (page, transaction) => {
 		const images = transaction.objectStore('images');
 		const thumbs = transaction.objectStore('thumbs');
 		images.delete(page.picture);
 		thumbs.delete(page.picture);
 		images.put(files.image, picture);
 		thumbs.put(files.thumb, picture);
-		return { ...page, picture };
+		const voices = toldVoices(page).map(({ mouth: _, ...voice }) => voice);
+		return { ...page, picture, voices };
 	});
 }
 
-/** Gives a page what was said on it, in place of what it had, or takes it away with none. */
+/** Gives a voice of a page what was said, in place of what it had, or tells a new voice after the others. */
 export function setVoice(
 	storyId: string,
 	pageId: string,
-	voice?: { sound: Blob; seconds: number }
+	voiceId: string,
+	told: { sound: Blob; seconds: number }
 ) {
-	return changePage(storyId, pageId, ({ voice: _, seconds: __, ...page }) =>
-		voice ? { ...page, voice: voice.sound, seconds: voice.seconds } : page
-	);
+	return changePage(storyId, pageId, (page) => ({
+		...page,
+		voices: withVoice(page.voices, voiceId, (voice) => ({
+			...voice,
+			sound: told.sound,
+			seconds: told.seconds
+		}))
+	}));
 }
 
-/** Draws a page's mouth, in place of the one it had, or takes it away with none. */
-export function setMouth(storyId: string, pageId: string, mouth?: Mouth) {
-	return changePage(storyId, pageId, ({ mouth: _, ...page }) =>
-		mouth ? { ...page, mouth } : page
-	);
+/** Draws the mouth of a page's voice, in place of the one it had, or takes it away with none. A voice that was
+ * only a mouth goes with it. */
+export function setMouth(storyId: string, pageId: string, voiceId: string, mouth?: Mouth) {
+	return changePage(storyId, pageId, (page) => ({
+		...page,
+		voices: withVoice(page.voices, voiceId, ({ mouth: _, ...voice }) =>
+			mouth ? { ...voice, mouth } : voice.sound ? voice : undefined
+		)
+	}));
+}
+
+/** Takes a voice out of a page, with its mouth. */
+export function removeVoice(storyId: string, pageId: string, voiceId: string) {
+	return changePage(storyId, pageId, (page) => ({
+		...page,
+		voices: withVoice(page.voices, voiceId, () => undefined)
+	}));
 }
 
 /** Gives a story's covers the colour and pattern chosen. */

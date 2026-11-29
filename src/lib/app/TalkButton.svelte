@@ -3,12 +3,14 @@
 
 	// The yellow button a child holds to tell a page, like a walkie-talkie: pressed, the microphone records; let
 	// go, the page is told. While it records it turns red, as a recording does, and a ring around it grows with
-	// the voice, so a child sees that they're heard. Space or Enter, held, does the same from a keyboard.
+	// the voice, so a child sees that they're heard. On a page where several characters talk, it takes the colour
+	// of the one chosen, whose voice it records. Space or Enter, held, does the same from a keyboard.
 	let {
 		label,
 		recording,
 		loudness,
 		told,
+		colour,
 		disabled = false,
 		onstart,
 		onend
@@ -19,6 +21,8 @@
 		loudness: () => number;
 		/** Whether the page has been told already, which a tick on the button shows. */
 		told: boolean;
+		/** The chosen voice's colour, in place of the yellow. */
+		colour?: string;
 		disabled?: boolean;
 		onstart: () => void;
 		onend: () => void;
@@ -92,6 +96,7 @@
 		class="relative grid size-[4.6rem] place-items-center rounded-full text-night shadow-[inset_0_-6px_10px_rgb(0_0_0/0.15)] transition-colors {recording
 			? 'bg-coral text-white'
 			: 'bg-sun group-hover:brightness-105'}"
+		style:background-color={recording ? undefined : colour}
 	>
 		<Icon name="mic" class="size-9" />
 	</span>
