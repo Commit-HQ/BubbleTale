@@ -1,0 +1,76 @@
+# Decisions
+
+Why BubbleTale behaves the way it does. Each entry is a decision the code alone doesn't explain: a trade-off that was weighed, a simpler option that won, or a rule that shouldn't be quietly undone. Everything here describes the app as it is. The [architecture](architecture.md) says how it's built, and the [ADRs](adr/) record the larger choices.
+
+## Where it comes from
+
+- **The best-liked of Commit's prototypes.** BubbleTale began as "Pričalica" among eighteen throwaway prototypes of ideas for sister apps, tried out in November 2026. It was the clearest choice to develop further, and it took in another idea, "Crtež progovori", the drawing that talks, which needs no app of its own.
+- **Hands make, the screen catches.** Like BubbleCam, BubbleTale has no drawing on the screen: the child draws on paper, builds with toys, goes on a trip, and the tablet catches what was made. Its trick is that a child who can't read or write yet can still be the author of a book.
+
+## For children first
+
+- **Pictures, not words.** Most of the app's users can't read yet. Every control is a picture a child already knows: a red button takes a picture, a yellow microphone tells, a smile draws a mouth, a bin throws a page away, a green play reads the book. Words are there for the grown-ups (making a video, a camera problem, what to do next) and for screen readers.
+- **Two big buttons, where a thumb reaches them**: down the side on a tablet held landscape, under the page on a phone held upright. The red one takes a picture; while a page is looked at, it shows a camera with a plus and goes to the camera for the next page, so pressing the big button never does nothing. The yellow one tells the open page.
+- **Hold and tell.** The yellow button records while it's held and stops when it's let go, like a walkie-talkie: the page is told the moment the finger leaves. Holding it again tells the page again. There's no cutting, trimming, or deleting of a voice; a new take is the undo. A press shorter than 0.4 seconds was a tap, not a page told, and leaves what was told before.
+- **What was told plays back at once**, so a child hears it straight away, and the page gets a tick and a yellow microphone in the strip.
+- **The shutter rests for 0.8 seconds after a picture**, while its red grows back, as BubbleCam's does by default: small fingers often land two or three times for one press, and here the second press would go straight to the camera for another page. BubbleCam lets a grown-up set the rest; BubbleTale doesn't yet, since a page takes longer to make than a picture of a cartoon.
+- **A new page goes after the open one.** Most of the time that's the end of the story; going back to a page and taking a new one puts it in the middle, where the child is.
+- **Deleting a page asks first**, showing what it is, unlike BubbleCam's picture bin: a page is a picture and a voice, a minute of a child's work, not one frame of many.
+- **No names to type.** A story is known by its first page and the day it was made.
+
+## The mouth that talks
+
+- **A line across a mouth, and nothing recognised.** The child drags a finger across where the mouth is; the part of the picture under the line, half an ellipse, drops and rises like a ventriloquist's puppet's jaw, with a dark throat in the gap. The app understands neither faces nor words, so it works on a teddy, a drawing, or a monster with its mouth on its belly, and for any language, a song, or a miaow.
+- **How wide it opens follows how loud the voice is**, measured as it plays: a room's hum keeps it shut, a shout opens it wide. While a page is told, the mouth moves with the child's voice live, which is the moment children laugh.
+- **Taking a page's picture again takes the mouth away**, since the mouth was drawn on the old picture. The voice stays.
+
+## The book
+
+- **Pages turn in 3D**, as a real book's do, with [LeafThrough](https://github.com/dmtrbrl/leafthrough) on three.js ([ADR 0002](adr/0002-pages-that-turn.md)). The story's pages are the book's pages; nothing is added to them.
+- **The book reads itself.** Each page's voice plays once the page has turned, and the next page turns a moment after it ends; a page that wasn't told stays three seconds. A child can still turn the pages by hand, which stops the voice that was playing. A book opened straight from its address starts paused, since browsers play sound only after a tap; from the studio or a story's card, it reads at once.
+- **One page or two.** Pages that lie are shown one at a time, as large as the screen allows. Pages that stand are shown as an open book, two side by side, when the screen lies.
+
+## The pages
+
+- **Every page has the shape of the first.** A book's pages are all the same size, so a story takes the shape of the camera's picture when its first page is taken, or the shape a grown-up chose for new stories, and later pictures keep the middle of the camera's picture in that shape. The camera shows exactly the part that will be kept.
+- **720p**, at most 1280 pixels on the long side, unless a grown-up chooses otherwise, as in BubbleCam: sharp on a tablet or a TV, light to keep, quick to make into a video.
+- **The back camera first**, since a page is usually a drawing on the table, and the camera used last after that. A camera facing the child is mirrored as seen, as every camera app does, and pictures are kept that way, as in BubbleCam.
+
+## The video
+
+- **MP4 with H.264 and AAC, made on the device**, as BubbleCam's: the file every phone, messaging app, and computer plays, made with the browser's own encoder in a worker and written by Mediabunny, with WebM and Opus where the browser can't, and the story played and recorded in real time where it can't encode at all.
+- **Each page lasts as long as it was told**, and a moment more, or three seconds if it wasn't, with its voice starting as the page appears and its mouth talking. No titles or tunes are added: the video is the story.
+- **Sharing waits for a tap**, since browsers allow the share sheet only right after one.
+
+## The sound
+
+- **Voices are heard with the silent switch on.** On iPhone and iPad the page's sound plays as a video app's does, because a page's voice is what the story is: a child who taps play and hears nothing thinks it's broken. BubbleCam instead follows the switch for its sounds. The click and the pop can be turned off by a grown-up.
+- **The microphone is on only while the yellow button is held.** Opening it takes a moment, so the very start of a word can be lost if a child talks as they press; the ring around the button shows when it listens. Keeping the microphone open the whole time a page is shown would catch that word, at the cost of a microphone that's on while nothing is being recorded, which isn't worth it.
+- **The camera and the microphone are asked for together**, the first time the browser asks about the camera, where it says it's about to ask, so the first page told doesn't stop for a second question in the middle of a child's idea. The camera is off while a page is looked at and told.
+
+## For grown-ups, behind a sum
+
+- **Settings are for grown-ups, and a sum keeps them so**, as in BubbleCam: a product from the times table, which a child of kindergarten age can't work out. The studio has no cog.
+- **What can be set**: the language, the pages' shape for new stories, the click and the pop, a sum before deleting a story or a page, a sum before making a video, and the quality of pictures and of videos. That's all; BubbleTale starts simpler than BubbleCam is now.
+
+## On the device, and only there
+
+- **No accounts and no server.** The site is static files; there's nothing to sign in to and nowhere for a picture or a voice to go. A teacher can tell parents that children's pictures and voices stay on the tablet, because there's no code that could send them.
+- **Kept in IndexedDB, persistently where the browser agrees**, as BubbleCam's cartoons are, with the same advice to put the app on the Home Screen on iPhone and iPad and to save the favourites as videos.
+
+## An origin of its own
+
+- **BubbleTale is served from its own origin**, as BubbleCam is, for the same reasons ([ADR 0001](adr/0001-an-origin-of-its-own.md)): stories fill the origin's storage, which a browser clears whole, and an app must never share that with another. Its page on Commit's site tells what it is.
+
+## Built on
+
+- **BubbleCam's foundations**: SvelteKit 3, prerendered static files on Cloudflare, the service worker that keeps the whole site offline, the settings behind a sum, the camera, the shutter's worker, and the video's pipeline came from BubbleCam and were changed only where a story differs from a cartoon.
+- **Baloo 2** for the display and the app's words, and Hanken Grotesk for text, as in BubbleCam.
+
+## Deferred
+
+- Moving a page to another place in the story.
+- A shutter that presses itself, and the other advanced tools BubbleCam has, if teachers ask for them.
+- Printing the story as a little book of paper (the idea "Moja knjižica").
+- Words written under the pictures.
+- Moving a story to another device.

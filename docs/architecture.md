@@ -1,0 +1,74 @@
+# Architecture
+
+One SvelteKit application, prerendered whole to static files, which Cloudflare serves as a Worker's static assets with no code of ours running there. Everything that happens, happens in the browser: the camera, the microphone, the pictures and voices kept on the device, the book, and the video made from them. Use strict TypeScript and Svelte 5 runes. Why it behaves as it does is in the [decisions](decisions.md).
+
+BubbleTale grew from [BubbleCam](https://github.com/Commit-HQ/BubbleCam)'s code, and keeps its shape: the routes, the service worker, the settings behind a sum, the camera, the shutter's worker, and the video's pipeline work as they do there. Keep the two alike where they do the same thing, so a fix in one can be carried to the other.
+
+## Pages and languages
+
+Pages live in two route groups. `(site)` holds the privacy page and the 404 pages: static HTML without client-side JavaScript (`csr = false` in its `+layout.ts`). BubbleTale's landing page is to be on Commit's site ([ADR 0001](adr/0001-an-origin-of-its-own.md)). `(app)` holds the app, which is the site's home: the stories' page (`/`) and the studio (`/story`), prerendered as shells that then run in the browser. Their HTML holds only what the first paint needs; the stories are read from IndexedDB in the browser. The root layout adds the stylesheet, the icons, and the document's language.
+
+Croatian is served at `/` and `/story`, English at `/en` and `/en/story`: the optional `[[locale=locale]]` segment and its matcher in `src/params.ts` keep the default language unprefixed, and `src/lib/paths.ts` builds every path. The app's language is chosen in its settings, and the privacy page's with a switch in its header. The studio is prerendered once, so the story it opens travels in the query (`/story?id=…`, with `&read` to open it as a book), which the page reads in the browser; without one, the first picture starts a new story, and the address then names it, by a shallow navigation that replaces the history entry. All interface copy lives in `src/lib/i18n/en.ts` and `hr.ts`, which have the same shape; copy that names or counts something is a function, so each language builds its own sentence and plural (`Intl.PluralRules`). The privacy page addresses parents and teachers formally ("vi"), and the app talks to children ("ti").
+
+Canonical URLs, `hreflang` alternates, and link previews need an absolute address, which prerendered pages can't take from a request. It comes from `PUBLIC_SITE_URL`, a static public variable that `src/env.ts` declares and checks at build time; `src/lib/project.ts` builds absolute links with it. Each language has a web app manifest, prerendered from `src/routes/(app)/[[locale=locale]]/manifest.webmanifest/+server.ts`, with the same `id` and scope, so installing from either language gives one app.
+
+`src/hooks.server.ts` runs only while pages are prerendered: it writes the document's language and decides which fonts each page preloads.
+
+## The studio
+
+The studio's code is in `src/lib/studio`, and its screens in `src/lib/app`. `studio.svelte.ts` holds the state: the story, its pages with their thumbnails, which page is open, whether the stage shows the camera taking a page or the open page, and the camera and the microphone. Every change to the device's stories goes through one queue (`#write`), so changes are written in the order they were made, and the book and the video read the story only once everything so far is written (`settled`). The modules around it each do one thing:
+
+- `stories.ts` keeps the stories in IndexedDB: a `stories` store of records, each with its pages in order, and `images` and `thumbs` stores of JPEG files by picture ID, so opening a story reads only its thumbnails. A page has its own ID and its picture's ID, which changes when the picture is taken again; its voice is a `Blob` in the record, with its length in seconds, and its mouth is a line in shares of the picture's size. Every change is one transaction, so a story never names a picture it doesn't have. A story left without pages disappears from the list, and is deleted once it hasn't changed for a minute.
+- `settings.ts` holds what a grown-up set, kept in `localStorage`: the shape of new stories, the sounds, whether deleting and making a video are guarded, and the quality of pictures and of videos. Anything missing or not understood is the default.
+- `camera.ts` opens the camera, asking for 720p or the size the pictures' quality asks for, and names what went wrong when it can't. When the Permissions API says the browser is about to ask the person, the microphone is asked for in the same request, and its track is stopped at once.
+- `geometry.ts` decides a story's size and the part of the camera's picture a page keeps: the shape of the camera's picture at the first page, or that shape turned on its side when a grown-up chose pages that lie or stand, at most 1280 pixels long with both sides a multiple of 16, which every video encoder takes. Later pictures keep the middle of the camera's picture in that shape, which is what the stage shows (`object-fit: cover`).
+- `shutter.ts` takes a picture: the tap draws the camera's picture at the story's size, which the stage shows at once, and a worker (`encode.worker.ts`) encodes it as a JPEG at quality 0.9 and a 144-pixel-tall thumbnail, off the page. Browsers without canvases in workers encode on the page.
+- `voice.ts` records a page's voice with `MediaRecorder`, in whatever sound file the browser writes (WebM with Opus, or MP4 with AAC in Safari), with the browser's noise suppression and echo cancelling, decodes a voice into samples for a video, and lays the pages' voices along a story (`layVoices`).
+- `sound.ts` plays through one Web Audio context made on the first tap: the shutter's click and the bubble's pop, made from noise and tones, and the pages' voices (`speak`), each through an analyser that tells how loud it is as it plays. `listenTo` measures the microphone the same way, without playing it. It sets Safari's audio session to `playback`, so voices are heard with the silent switch on, and to `play-and-record` while the microphone records.
+- `mouth.ts` draws a page with its mouth open as far as asked (`drawTalking`), on the page or in a worker, and turns loudness into how far it opens (`opening`). A recording's loudness through time (`envelope`) drives the mouth in the video.
+
+The stage (`src/lib/app/Stage.svelte`) is a box in the story's shape, fitted to the space: the camera's video while a page is taken, or a canvas with the open page, drawn again whenever it changes and every frame while a voice is heard, so the mouth follows it. While a mouth is drawn, the canvas takes a finger's line and a hand shows how. The talk button (`TalkButton.svelte`) records while a pointer is held on it, or Space or Enter is held, and grows a ring with the voice. The camera is on only while a page is taken, which also leaves the microphone free on phones that can't keep both going. The studio keeps the screen on with a wake lock, and stops the camera when the app goes into the background.
+
+The settings' dialog is `src/lib/app/SettingsDialog.svelte`, opened from the cog in the stories' page's header. It first asks a sum (`Gate.svelte`, with the sum itself in `gate.ts`), then shows the settings and keeps every change at once. Where deleting is guarded, the question that deletes a story or a page (`ConfirmDialog.svelte`) asks the same sum first, and where making a video is, the sum comes in a dialog of its own (`GateDialog.svelte`).
+
+## The book
+
+`src/lib/app/Book.svelte` reads a story as a book, in a full-screen dialog over the studio. It loads LeafThrough and three.js with a dynamic `import()`, so neither is part of the stories' page's or the studio's first load ([ADR 0002](adr/0002-pages-that-turn.md)). Each page's picture is read from the device into a `blob:` address; a page with a mouth is a canvas texture of BubbleTale's own, drawn again with `drawTalking` about thirty times a second while its voice plays, which also sets LeafThrough's internal `needsRender` flag, since it draws only when something moves. `src/lib/studio/book.ts` holds what can be worked out without a browser: one page or two (pages that stand, on a screen that lies, are an open book), how long to wait before turning, when the book is over, and `bookBox`, which makes LeafThrough's element larger than the space by its own framing, so that in the one-page layout the page itself, not the room LeafThrough leaves around it, fills the screen. The book reads itself: once no page is turning, the visible pages' voices play in order, and the next page turns 0.8 seconds after the last ends, or three seconds after a page that wasn't told. A finger on the book, pausing, or the arrows stop the voice. Opened from the address (`?read`), with no tap yet to allow sound, the book starts paused.
+
+## The video
+
+`video.ts` and `video.worker.ts` make the video. The page decodes every voice and lays them along the story (`layVoices`), each starting where its page starts, and works out each mouth's loudness through time (`envelope`); `timeline.ts` gives each page its length, as long as it was told and a moment more, or three seconds. The worker reads each picture from IndexedDB, draws it on an `OffscreenCanvas`, a page with a mouth once for every frame and the others once, encodes it with WebCodecs at 25 frames a second, with the voices beside it, and Mediabunny writes the MP4 (H.264 with AAC), or WebM where that can't be encoded. Without WebCodecs in workers, the page plays the story on the dialog's canvas once and records it with `MediaRecorder`, in real time, with the voices played into the recording.
+
+## Offline and updates
+
+The service worker (`src/service-worker/index.ts`) keeps the whole site on the device, the book's and the video's code included. Installing a version stores every file of the build, every static file, and every prerendered page in a cache named after the build, bypassing the HTTP cache. The app's pages and the build's files are then answered from this version's cache, else the previous version's, else the network; the privacy page comes from the network, and from the cache without one; a page that isn't stored, without a network, gets the 404 page.
+
+A new version takes over as soon as it's stored. The previous version's cache stays until the next version arrives, so an app still running it can load the code it hasn't needed yet. The app moves to the new version on its way back to the stories, where nothing is in the middle of being made (`src/routes/(app)/+layout.svelte`). During development there's no service worker.
+
+## Speed
+
+The privacy and app pages are to score 100 for performance, accessibility, best practices, and SEO in Lighthouse, on mobile and desktop, in both languages. Measure on a production build served as Cloudflare serves it (`npm run build && npm run preview`), not the development server. What keeps it there:
+
+- The privacy page carries no JavaScript.
+- Fonts are self-hosted variable fonts, only Latin and Latin Extended, with metric-matched local fallbacks, so text doesn't move when they swap in. `src/hooks.server.ts` preloads Baloo 2 everywhere, Hanken Grotesk only on the privacy page, and Latin Extended only on Croatian pages.
+- The app's pages show their largest words in the prerendered HTML, and nothing larger appears later: the stories' page says what to do under its heading, and the studio shows a bear and what to do while the camera starts.
+- Nothing heavy loads before it's needed: the encoding worker with the first picture, LeafThrough and three.js when a story is read, and Mediabunny when a video is made.
+- Files whose names change with their content are cached for a year (`static/_headers`).
+
+## Design
+
+The look is BubbleCam's: BubbleBoard's cheerful glass in a younger key, translucent white surfaces over soft sky, pink, mint, and sun gradients on a warm cream canvas, with Baloo 2 for headings and the app's words, and Hanken Grotesk for text. The studio is a dark room, so the pictures are the brightest thing on the screen, and the book is read in a darker, warmer one, like a bedroom at night. The logo is BubbleBoard's three bubbles on a sky-to-violet tile, with a pink open book in the big one.
+
+`src/lib/styles/app.css`, the only stylesheet, holds the theme tokens (`ink`, `muted`, `canvas`, `accent`, `sky`, `mint`, `sun`, `pink`, `coral`, `night`, and `dusk`) and the utilities `glass`, `frosted`, `bg-brand`, `text-brand`, and `studio`. Style with Tailwind utilities in markup; component `<style>` blocks hold keyframes and grid areas. Palette colours are not automatically text colours: sky, mint, sun, and pink are too light for text on the canvas.
+
+Children use the app before they can read, so its controls are pictures, each with a label for screen readers in both languages, and what just happened (a page taken, told, or deleted) is announced politely. The studio's two big buttons are 96 pixels across, its other buttons 48 or 56. The settings are the one place with words to read, since they're for grown-ups. The studio turns off text selection, long-press callouts, double-tap zoom, and overscroll, so small fingers can't get lost, and the talk button its context menu, so a long press is only a long press.
+
+Icons come from `src/lib/components/Icon.svelte`, Lucide paths joined into one path each. Use semantic HTML, visible focus, and reduced-motion support. Font, icon, and library licenses are in `static/third-party-notices.txt`, which the site serves; update it when bundling a new asset or library.
+
+## Security
+
+A hash-mode CSP (`csp` in `vite.config.ts`) allows same-origin resources only, plus images and media from the `blob:` URLs the app makes for its own pictures, voices, and videos: no inline scripts or styles beyond SvelteKit's hashed ones, no plugins, no framing. Pages carry it as a `<meta>` tag and get the other security headers, including `frame-ancestors`, from `static/_headers`. Dynamic sizes are set through the CSSOM (Svelte's `style:` directives, in the browser only), which the CSP doesn't restrict. `Permissions-Policy` allows the camera and the microphone to this site only, and nothing else.
+
+## Dependency policy
+
+Use platform APIs and Svelte first. Add a library only for an implemented need, after checking maintenance, licensing, bundle cost, and transitive dependencies, and load it only where it's used. Mediabunny (MPL-2.0, no dependencies) writes video files, as in BubbleCam. LeafThrough (MIT) turns the book's pages, on three.js (MIT), its only dependency ([ADR 0002](adr/0002-pages-that-turn.md)); LeafThrough's version is pinned. Vitest runs the tests, with `fake-indexeddb` giving the storage tests a real store in Node. No component UI library, global state package, analytics, remote fonts, or remote images.
