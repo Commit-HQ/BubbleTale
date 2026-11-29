@@ -27,7 +27,7 @@ BubbleTale is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard
 - 🎤 **Hold and tell.** The yellow button records while it's held, like a walkie-talkie. Held again, it tells the page again: nothing to cut or delete.
 - 😮 **A mouth that talks.** A line drawn across a mouth makes the picture talk with the voice, opening as wide as the voice is loud. Nothing is recognised, so a monster's mouth on its belly works too.
 - 🦔🦊 **Several characters on a page.** Up to four voices, one after another, each with its own mouth, so a hedgehog and a fox can talk to each other.
-- 📖 **A real book, with hard covers.** The first page is the cover, in a colour and a pattern the child picks, and the back cover is a mosaic of the whole story with "The end" over it. Play turns the pages in 3D, by themselves, as each is told.
+- 📖 **A real book, with hard covers.** The first page is the cover, which the child decorates: the cloth's colour and pattern, the shape its picture is cut to, and stickers to drag anywhere on it. The back cover is a mosaic of the whole story with "The end" over it. Play turns the pages in 3D, by themselves, as each is told.
 - ↔️ **Pages in any order.** Hold a page in the strip and drag it, or move it with the arrows; whatever is first is the cover.
 - 🎬 **A video for the family:** one tap makes an MP4 of the story, voices and mouths and all, its pages turning, to save or share.
 - 📴 **Works without the internet**, once it has been opened, and installs on phones, tablets, and computers.

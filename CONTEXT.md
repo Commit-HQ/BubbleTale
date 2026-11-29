@@ -15,12 +15,20 @@ One picture of a **Story**, with what was told on it and the **Mouth** drawn on 
 _Avoid_: slide, frame, picture (for the whole page)
 
 **Front cover**:
-A **Story**'s first **Page**, shown as the cover of its **Book**: its **Picture** on a board in the story's **Cover**, told with the story's name. In Croatian, "naslovnica".
+A **Story**'s first **Page**, shown as the cover of its **Book**: its **Picture** on a board in the story's **Cover**, cut to its **Frame**, with its **Stickers** over it, told with the story's name. In Croatian, "naslovnica".
 _Avoid_: title page, first page (for the cover), thumbnail
 
 **Cover**:
-The colour of cloth and the pattern a child picks for a story's covers, front and back. Until one is picked, a plain board in a colour that comes from the story. Decorating a cover is choosing these, never drawing.
+What a child picks for a story's covers: the colour of cloth and its pattern, front and back, and for the **Front cover** its **Frame** and **Stickers**. Until one is picked, a plain board in a colour that comes from the story. Decorating a cover is choosing these, never drawing.
 _Avoid_: theme, skin, style
+
+**Frame**:
+The shape the **Front cover**'s **Picture** is cut to: a rectangle, an oval, a cloud, a heart, or a star, on white paper a little larger. The picture keeps its place and size; the frame only hides some of it. In Croatian, "oblik slike".
+_Avoid_: shape (that's the story's **Shape**), mask, border
+
+**Sticker**:
+One of eight drawings the app has, a sun, a star, a heart, a rainbow, a flower, the moon, a crown, and a balloon, that a child sticks on the **Front cover**, drags anywhere on it, and taps to peel off. A cover holds up to eight. In Croatian, "naljepnica".
+_Avoid_: emoji, decoration, clip art
 
 **Back cover**:
 The last side of a **Book**, made from the **Story** itself: a mosaic of all its pages' pictures on the board, "The end" large over it, and the day it was started. Nothing on it is kept apart from the story. In Croatian, "zadnja korica".
@@ -32,7 +40,7 @@ _Avoid_: blank page, padding
 
 **Picture**:
 The photo a **Page** shows: a drawing, a toy, or anything the camera was pointed at, as the **Shutter** took it. A page's picture can be taken again; the page keeps what was told on it.
-_Avoid_: image, photo (in the interface), frame
+_Avoid_: image, photo (in the interface), frame (that's the shape it's cut to on the cover)
 
 **Shape**:
 The size and proportions that every **Page** of a **Story** shares, set when its first picture is taken: as the device is held, or lying or standing as a grown-up chose.
@@ -85,7 +93,7 @@ _Avoid_: plugin, module
 ## Relationships
 
 - A **Story** has one or more **Pages**, all of one **Shape**, in the order they're read. A story left without pages is deleted.
-- A **Story** has one **Cover**. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover, and moving another page first makes that one the cover. Its **Back cover** follows from its pages and is never kept.
+- A **Story** has one **Cover**, with one **Frame** and up to eight **Stickers**, which stay on the **Front cover** whichever page that is. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover, and moving another page first makes that one the cover. Its **Back cover** follows from its pages and is never kept.
 - A **Page** has exactly one **Picture**, and up to four **Voices**, each with at most one **Mouth**; only the voice heard moves its mouth. A mouth drawn before its voice is told is a voice still to be told. Taking the picture again keeps the voices and lets the mouths go, since they were drawn on the old picture.
 - The **Shutter** makes pages; the **Talk button** tells them; neither ever changes another page than the one it's used on.
 - A **Book** and a **Video** are the same **Story**, read or made into a file; neither is kept apart from it, and neither changes it.
@@ -111,7 +119,11 @@ _Avoid_: plugin, module
 >
 > **Dev:** Can a child draw on the cover to decorate it?
 >
-> **Domain expert:** Not on the screen. The cover is the first page, so they draw it on paper and snap it, then pick the cloth's colour and a pattern. The back cover makes itself from the other pages.
+> **Domain expert:** Not on the screen. The cover is the first page, so they draw it on paper and snap it, then pick the cloth's colour and a pattern, a frame for the picture, a heart, say, and stickers. The back cover makes itself from the other pages.
+>
+> **Dev:** They want the crown on the king's head.
+>
+> **Domain expert:** They stick the crown on and drag it there with a finger. A tap on it peels it off again.
 >
 > **Dev:** The child snapped the pages in the wrong order.
 >
