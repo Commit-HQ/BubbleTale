@@ -7,7 +7,7 @@ A free, open-source app in which a child makes a picture book of their own, page
 ### Stories and pages
 
 **Story**:
-What a child makes in BubbleTale: pages in the order they're read, kept on the device they were made on. A story has no name; it's known by its first page and the day it was started.
+What a child makes in BubbleTale: pages in the order they're read, kept on the device they were made on. A story has no name; it's known by its first page and the day it was started. Its pages can be put in another order.
 _Avoid_: book (for what's kept), project, cartoon, film
 
 **Page**:
@@ -23,7 +23,7 @@ The colour of cloth and the pattern a child picks for a story's covers, front an
 _Avoid_: theme, skin, style
 
 **Back cover**:
-The last side of a **Book**, made from the **Story** itself: its other pages, small, on the board, with "The end" and the day it was started. Nothing on it is kept apart from the story. In Croatian, "zadnja korica".
+The last side of a **Book**, made from the **Story** itself: a mosaic of all its pages' pictures on the board, "The end" large over it, and the day it was started. Nothing on it is kept apart from the story. In Croatian, "zadnja korica".
 _Avoid_: end page, credits, summary
 
 **Endpaper**:
@@ -43,7 +43,7 @@ What one character says on a **Page**, recorded while the **Talk button** was he
 _Avoid_: recording, audio, narration, voice-over, sound
 
 **Mouth**:
-A line a child draws across a mouth in a **Page**'s **Picture**, for one of its **Voices**; the part of the picture under it drops and rises while that voice is heard, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
+A line a child draws across a mouth in a **Page**'s **Picture**, for one of its **Voices**, as long or as short as the mouth is; the part of the picture under it drops and rises while that voice is heard, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
 _Avoid_: face detection, lip sync, animation
 
 ### Making and reading
@@ -65,7 +65,7 @@ A **Story** read: its pages turning by themselves in 3D between its **Front cove
 _Avoid_: player, slideshow, preview
 
 **Video**:
-A **Story** made into an MP4 file on the device, to save or share: every page for as long as it was told, with its voice and mouth.
+A **Story** made into an MP4 file on the device, to save or share: every page for as long as it was told, with its voice and mouth, turning over to the next as a book's page does.
 _Avoid_: export, movie, film
 
 ### Around the app
@@ -85,7 +85,7 @@ _Avoid_: plugin, module
 ## Relationships
 
 - A **Story** has one or more **Pages**, all of one **Shape**, in the order they're read. A story left without pages is deleted.
-- A **Story** has one **Cover**. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover. Its **Back cover** follows from its pages and is never kept.
+- A **Story** has one **Cover**. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover, and moving another page first makes that one the cover. Its **Back cover** follows from its pages and is never kept.
 - A **Page** has exactly one **Picture**, and up to four **Voices**, each with at most one **Mouth**; only the voice heard moves its mouth. A mouth drawn before its voice is told is a voice still to be told. Taking the picture again keeps the voices and lets the mouths go, since they were drawn on the old picture.
 - The **Shutter** makes pages; the **Talk button** tells them; neither ever changes another page than the one it's used on.
 - A **Book** and a **Video** are the same **Story**, read or made into a file; neither is kept apart from it, and neither changes it.
@@ -112,6 +112,10 @@ _Avoid_: plugin, module
 > **Dev:** Can a child draw on the cover to decorate it?
 >
 > **Domain expert:** Not on the screen. The cover is the first page, so they draw it on paper and snap it, then pick the cloth's colour and a pattern. The back cover makes itself from the other pages.
+>
+> **Dev:** The child snapped the pages in the wrong order.
+>
+> **Domain expert:** They hold a page in the strip and drag it where it belongs, or move the open page with the arrows. Whatever they put first is the cover.
 >
 > **Dev:** Grandma wants the book on her phone.
 >
