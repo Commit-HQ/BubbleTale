@@ -1,0 +1,210 @@
+<script lang="ts">
+	import Bear from '#lib/components/Bear.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import type { Messages } from '#lib/i18n/index.ts';
+	import { fit } from '#lib/studio/geometry.ts';
+	import { drawTalking, isMouth, normalize, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import type { Studio } from '#lib/studio/studio.svelte.ts';
+
+	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
+	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. While a
+	// mouth is drawn, a finger drags a line across it, and a hand shows how. Before the camera shows, a bear says
+	// what to do, in the largest words the studio shows, which are in the page as it loads.
+	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
+
+	let spaceWidth = $state(0);
+	let spaceHeight = $state(0);
+	let video = $state<HTMLVideoElement>();
+	let canvas = $state<HTMLCanvasElement>();
+	/** The line being drawn across a mouth, in the stage's pixels, and the finger drawing it. */
+	let draft = $state<{ a: Point; b: Point; pointer: number }>();
+
+	const box = $derived(
+		studio.shape && spaceWidth && spaceHeight
+			? fit({ width: spaceWidth, height: spaceHeight }, studio.shape)
+			: undefined
+	);
+	const problem = $derived(studio.problem ? t.problems[studio.problem] : undefined);
+	const live = $derived(studio.view === 'camera');
+
+	// The camera's stream plays in the video, which tells the studio its size once it shows.
+	$effect(() => {
+		if (!video) return;
+		video.srcObject = studio.stream ?? null;
+		if (studio.stream) void video.play().catch(() => {});
+	});
+
+	/** Draws the open page, its mouth as open as the voice is loud, and the line being drawn. */
+	function draw() {
+		const picture = studio.picture;
+		if (!canvas || !box || !picture) return;
+		const ratio = Math.min(2, devicePixelRatio || 1);
+		const width = Math.round(box.width * ratio);
+		const height = Math.round(box.height * ratio);
+		if (canvas.width !== width) canvas.width = width;
+		if (canvas.height !== height) canvas.height = height;
+		const context = canvas.getContext('2d')!;
+		const area = { x: 0, y: 0, width, height };
+		drawTalking(
+			context,
+			picture,
+			area,
+			studio.drawingMouth ? undefined : studio.page?.mouth,
+			studio.mouthOpen()
+		);
+		if (draft) {
+			context.save();
+			context.lineCap = 'round';
+			context.strokeStyle = 'rgb(255 90 95 / 0.6)';
+			context.lineWidth = 18 * ratio;
+			context.beginPath();
+			context.moveTo(draft.a.x * ratio, draft.a.y * ratio);
+			context.lineTo(draft.b.x * ratio, draft.b.y * ratio);
+			context.stroke();
+			context.strokeStyle = '#fff';
+			context.lineWidth = 7 * ratio;
+			context.stroke();
+			context.restore();
+		}
+	}
+
+	// Drawn again whenever what's on it changes, and every frame while a voice is heard, for the mouth.
+	$effect(() => {
+		void [studio.picture, studio.page?.mouth, studio.drawingMouth, draft, box, studio.view];
+		draw();
+		if (!studio.recording && !studio.speaking) return;
+		let frame = requestAnimationFrame(function loop() {
+			draw();
+			frame = requestAnimationFrame(loop);
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			// The mouth closes once the voice is over.
+			requestAnimationFrame(draw);
+		};
+	});
+
+	function point(event: PointerEvent): Point {
+		const rect = canvas!.getBoundingClientRect();
+		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+	}
+
+	function down(event: PointerEvent) {
+		if (!studio.drawingMouth || draft) return;
+		canvas!.setPointerCapture(event.pointerId);
+		const at = point(event);
+		draft = { a: at, b: at, pointer: event.pointerId };
+	}
+
+	function move(event: PointerEvent) {
+		if (draft?.pointer === event.pointerId) draft = { ...draft, b: point(event) };
+	}
+
+	function up(event: PointerEvent) {
+		if (draft?.pointer !== event.pointerId || !box) return;
+		const { a, b } = draft;
+		draft = undefined;
+		const share = (at: Point) => ({
+			x: Math.min(1, Math.max(0, at.x / box.width)),
+			y: Math.min(1, Math.max(0, at.y / box.height))
+		});
+		const mouth: Mouth = normalize({ a: share(a), b: share(b) });
+		// A short line was a tap: the hand goes on showing what to do.
+		if (studio.shape && isMouth(mouth, studio.shape)) studio.setMouth(mouth);
+	}
+</script>
+
+<div
+	class="relative grid size-full place-items-center"
+	bind:clientWidth={spaceWidth}
+	bind:clientHeight={spaceHeight}
+>
+	<!-- The box takes the story's shape once it's known, from the story or the camera's first picture. Until
+	then it's hidden rather than drawn full size and shrunk, so nothing on the page jumps when the camera
+	starts. -->
+	<div
+		class="relative isolate overflow-hidden rounded-3xl bg-dusk shadow-2xl ring-1 shadow-black/40 ring-white/10 {box
+			? ''
+			: 'invisible absolute inset-0'}"
+		style:width={box ? `${box.width}px` : undefined}
+		style:height={box ? `${box.height}px` : undefined}
+	>
+		<!-- The camera. Muted and inline, as phones require to play it without a tap, and hidden until it plays. -->
+		<video
+			bind:this={video}
+			class="absolute inset-0 size-full object-cover {studio.mirrored
+				? '-scale-x-100'
+				: ''} {live && studio.stream ? '' : 'invisible'}"
+			autoplay
+			muted
+			playsinline
+			disablepictureinpicture
+			onloadedmetadata={() => video && studio.cameraReady(video)}
+			onresize={() => video && studio.cameraReady(video)}
+		></video>
+
+		<canvas
+			bind:this={canvas}
+			class="absolute inset-0 size-full {live ? 'invisible' : ''} {studio.drawingMouth
+				? 'cursor-crosshair touch-none'
+				: ''}"
+			aria-hidden="true"
+			onpointerdown={down}
+			onpointermove={move}
+			onpointerup={up}
+			onpointercancel={() => (draft = undefined)}
+		></canvas>
+
+		{#if studio.shots}
+			{#key studio.shots}
+				<div class="flash pointer-events-none absolute inset-0 bg-white" aria-hidden="true"></div>
+			{/key}
+		{/if}
+
+		{#if !live && studio.drawingMouth && !draft}
+			<!-- Without words: a finger that shows how to draw a line across a mouth. -->
+			<div class="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
+				<div class="relative h-24 w-[min(60%,20rem)]">
+					<span class="trail absolute top-1/2 left-0 h-2 -translate-y-1/2 rounded-full bg-white/85"
+					></span>
+					<span
+						class="finger absolute top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-sun text-ink shadow-xl"
+					>
+						<Icon name="hand" class="size-9" />
+					</span>
+				</div>
+			</div>
+		{/if}
+	</div>
+
+	{#if live && problem}
+		<div class="absolute inset-0 grid place-items-center p-5 text-center">
+			<div class="grid max-w-sm justify-items-center gap-2">
+				<Bear class="mb-1 h-16 w-auto opacity-80" />
+				<h2 class="text-xl">{problem.title}</h2>
+				<p class="text-sm text-white/75">{problem.copy}</p>
+				<button
+					type="button"
+					class="mt-2 inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night"
+					onclick={() => studio.startCamera()}
+				>
+					{t.retry}
+				</button>
+			</div>
+		</div>
+	{:else if live && !studio.stream}
+		<!-- While the camera starts, a bear says what to do. It's in the page as it loads, so the studio shows
+		something friendly at once, and these are the largest words the studio shows. -->
+		<div class="absolute inset-0 grid place-items-center p-6 text-center">
+			<div class="grid max-w-md justify-items-center gap-4">
+				<Bear class="h-24 w-auto sm:h-32" />
+				<p class="font-display text-2xl leading-tight font-semibold sm:text-3xl">
+					{studio.retaking ? t.hints.retake : t.hints.first}
+				</p>
+				<p class="inline-flex items-center gap-2 text-white/70">
+					<Icon name="camera" class="size-5 motion-safe:animate-pulse" />{t.starting}
+				</p>
+			</div>
+		</div>
+	{/if}
+</div>
