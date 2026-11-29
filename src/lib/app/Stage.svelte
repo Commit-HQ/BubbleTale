@@ -208,3 +208,77 @@
 		</div>
 	{/if}
 </div>
+
+<style>
+	/* The flash of a picture taken: white, fading at once. */
+	.flash {
+		animation: flash 0.35s ease-out forwards;
+	}
+	@keyframes flash {
+		from {
+			opacity: 0.75;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+	.finger {
+		animation: swipe 2.2s ease-in-out infinite;
+	}
+	.trail {
+		animation: trail 2.2s ease-in-out infinite;
+	}
+	@keyframes swipe {
+		0%,
+		15% {
+			left: 0;
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+		70% {
+			left: 100%;
+			opacity: 1;
+		}
+		90%,
+		100% {
+			left: 100%;
+			opacity: 0;
+		}
+	}
+	@keyframes trail {
+		0%,
+		20% {
+			width: 0;
+			opacity: 0;
+		}
+		25% {
+			opacity: 1;
+		}
+		70% {
+			width: 100%;
+			opacity: 1;
+		}
+		90%,
+		100% {
+			width: 100%;
+			opacity: 0;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.flash {
+			animation: none;
+			opacity: 0;
+		}
+		.finger {
+			animation: none;
+			left: 50%;
+		}
+		.trail {
+			animation: none;
+			width: 100%;
+			opacity: 0.6;
+		}
+	}
+</style>
