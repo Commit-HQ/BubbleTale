@@ -2,6 +2,16 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.3.0 (2026-11-29)
+
+More ways to decorate the front cover.
+
+- The cover's picture can be cut to a shape: an oval, a cloud, a heart, or a star on a white paper edge, as well as the rectangle it always had. Mouths drawn on the picture stay where they were.
+- Stickers go on the cover: a sun, a star, a heart, a rainbow, a flower, a moon, a crown, and a balloon. A tap sticks one on beside the picture, a finger drags it anywhere while the cover is being decorated, even over the picture, and a tap peels it off. Up to eight fit on a cover, and a ninth takes the place of the first.
+- Four more colours, orange, teal, and shiny gold and silver, and four more patterns: clouds, dinosaurs, stripes, and checks.
+- The choices sit behind four buttons, colour, pattern, shape, and stickers, showing one kind at a time, so they fit on a phone.
+- The shape and the stickers are on the story's card, in the book, and in the video. Stories made earlier keep their covers as they were.
+
 ## 0.2.0 (2026-11-29)
 
 A book with hard covers, and pages where several characters talk.
