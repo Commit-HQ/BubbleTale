@@ -166,10 +166,14 @@ export const en = {
 			save: 'Make a video',
 			/** What to do next, in a few words a grown-up can read out. */
 			hints: {
-				first: 'Draw the first picture of your story, then snap it with the red button!',
+				first: 'Draw the cover of your story, then snap it with the red button!',
+				cover:
+					'This is your book’s cover. Hold the yellow button and say what your story is called!',
+				afterCover: 'Now snap the first page of your story!',
 				talk: 'Now hold the yellow button and tell what happens.',
 				next: 'Snap the next page, or read your book!',
-				retake: 'Snap this page again.'
+				retake: 'Snap this page again.',
+				retakeCover: 'Snap the cover again.'
 			},
 			talk: 'Hold and tell',
 			talkAgain: 'Hold and tell it again',
@@ -180,6 +184,26 @@ export const en = {
 			mouthHint: 'Draw a line across the mouth with your finger',
 			mouthRemove: 'Take the mouth away',
 			mouthDone: 'Done',
+			/** The front cover's colour and pattern, which the child picks: nothing is drawn on the screen. */
+			decorate: 'Decorate the cover',
+			decorateDone: 'Done',
+			coverColour: 'Cover colour',
+			coverPattern: 'Cover pattern',
+			colours: {
+				red: 'Red',
+				blue: 'Blue',
+				green: 'Green',
+				yellow: 'Yellow',
+				purple: 'Purple',
+				pink: 'Pink'
+			},
+			patterns: {
+				plain: 'Plain',
+				dots: 'Dots',
+				stars: 'Stars',
+				hearts: 'Hearts',
+				flowers: 'Flowers'
+			},
 			retake: 'Snap this page again',
 			removePage: 'Delete this page',
 			removePageTitle: 'Delete this page?',
@@ -187,9 +211,13 @@ export const en = {
 			removePageConfirm: 'Delete',
 			keepPage: 'Keep it',
 			strip: 'Pages',
+			/** The story's pages after the cover, counted from 1. */
 			page: (index: number, voiced: boolean) => `Page ${index}${voiced ? ', told' : ''}`,
+			coverPage: (voiced: boolean) => `Cover${voiced ? ', told' : ''}`,
 			taken: (index: number) => `Page ${index} snapped`,
+			coverTaken: 'Cover snapped',
 			told: (index: number) => `Page ${index} told`,
+			coverTold: 'Cover told',
 			removed: 'Page deleted',
 			voiceProblems: {
 				denied:
@@ -229,6 +257,8 @@ export const en = {
 			next: 'Next page',
 			again: 'Read it again',
 			pageLabel: (page: number, count: number) => `Page ${page} of ${count}`,
+			cover: 'Cover',
+			back: 'Back cover',
 			end: 'The end'
 		},
 		video: {

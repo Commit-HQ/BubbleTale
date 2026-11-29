@@ -3,9 +3,11 @@
 	import { formatDay, messages, type Locale } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
 	import { voiced, type Story } from '#lib/studio/stories.ts';
+	import CoverPicture from './CoverPicture.svelte';
 
-	// A story on the stories' page: its cover, the first page's picture, full size so it's sharp, how many pages
-	// it has and how many are told, and when it was made. The card opens the story to go on with it; the green
+	// A story on the stories' page: its book's front cover, the first page's picture on the board in its colour
+	// and pattern, standing on the card like a book on a shelf; how many pages it has and how many are told, and
+	// when it was made. The card opens the story to go on with it; the green
 	// button reads it as a book.
 	let {
 		story,
@@ -24,10 +26,13 @@
 		href={appPath(locale, { id: story.id })}
 		aria-label={t.open(day, story.pages.length, told)}
 	>
-		<div class="relative aspect-4/3 overflow-hidden rounded-3xl bg-ink/10">
-			{#if cover}
-				<img src={cover} alt="" class="size-full object-cover" draggable="false" decoding="async" />
-			{/if}
+		<div class="relative aspect-4/3 overflow-hidden rounded-3xl bg-ink/8">
+			<!-- As large as it fits, in its own shape: a book standing or lying. -->
+			<CoverPicture
+				{story}
+				src={cover}
+				class="absolute inset-0 m-auto max-h-[calc(100%-2rem)] max-w-[calc(100%-2rem)] rounded-l-sm rounded-r-md shadow-xl shadow-ink/30"
+			/>
 			<span
 				class="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 rounded-full bg-ink/75 px-3 py-1 font-display font-semibold text-white"
 			>

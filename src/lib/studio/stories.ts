@@ -8,6 +8,7 @@
 // picture it doesn't have. Transactions that change the same stores run in the order they're made, and the
 // studio makes its changes one after another (src/lib/studio/studio.svelte.ts).
 
+import type { Cover } from './cover.ts';
 import type { Mouth } from './mouth.ts';
 
 export type Page = {
@@ -30,8 +31,10 @@ export type Story = {
 	/** The size of its pictures, in pixels (geometry.ts): every page of a book has the same shape. */
 	width: number;
 	height: number;
-	/** Its pages, in the order they're read. */
+	/** Its pages, in the order they're read. The first is the book's front cover (cover.ts). */
 	pages: Page[];
+	/** The covers' colour and pattern, as the child chose them; until then they come from the story's ID. */
+	cover?: Cover;
 };
 
 /** How many of a story's pages have a voice. */
@@ -210,6 +213,15 @@ export function setMouth(storyId: string, pageId: string, mouth?: Mouth) {
 	return changePage(storyId, pageId, ({ mouth: _, ...page }) =>
 		mouth ? { ...page, mouth } : page
 	);
+}
+
+/** Gives a story's covers the colour and pattern chosen. */
+export function setCover(storyId: string, cover: Cover) {
+	return changeStory(storyId, (story) => ({
+		...story,
+		cover: { colour: cover.colour, pattern: cover.pattern },
+		updated: Date.now()
+	}));
 }
 
 /** Takes a page out of a story and deletes its picture's files. */

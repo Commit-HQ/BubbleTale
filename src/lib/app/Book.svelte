@@ -6,15 +6,27 @@
 		atEnd,
 		bookBox,
 		layoutFor,
+		sheetOf,
+		sheetsFor,
+		storyPage,
 		talkingSize,
 		waitAfter,
 		type Box,
-		type Layout
+		type Layout,
+		type Sheet
 	} from '#lib/studio/book.ts';
+	import {
+		coverOf,
+		drawEndpaper,
+		drawFront,
+		frontBoard,
+		renderBacks,
+		type BackWords
+	} from '#lib/studio/cover.ts';
 	import { drawTalking, opening, type Mouth } from '#lib/studio/mouth.ts';
 	import { decodeVoice, soundContext, speak, wake, type Speaking } from '#lib/studio/sound.ts';
 	import { getImages, type Story } from '#lib/studio/stories.ts';
-	import type { LeafThrough, PageChangeDetail } from 'leafthrough';
+	import type { LeafThrough, PageChangeDetail, PageSource } from 'leafthrough';
 	import { onMount } from 'svelte';
 	import type { CanvasTexture } from 'three';
 
@@ -23,18 +35,26 @@
 	// itself: once a page has stopped turning, the voices of the pages in view play in order, and a moment after
 	// the last one, or a few seconds on a page with nothing to hear, the page turns. A page with a mouth talks
 	// while its voice plays: its picture is a canvas of our own, drawn again as the voice gets louder and quieter.
+	// The book has hard covers (cover.ts): the first page is the front cover, read with the story's name, and the
+	// back cover makes itself from the other pages; open on two pages, endpapers line the covers (book.ts).
 	// Turning a page by hand, or pausing, stops the voice. Where WebGL isn't there, LeafThrough shows flat pages,
 	// which still turn and are still read aloud; their mouths stay shut.
-	let { story, t, onclose }: { story: Story; t: Messages['app']['book']; onclose: () => void } =
-		$props();
+	let {
+		story,
+		t,
+		back,
+		onclose
+	}: { story: Story; t: Messages['app']['book']; back: BackWords; onclose: () => void } = $props();
 
-	/** A page that talks: its picture, the canvas it's drawn on with its mouth, and that canvas as the book's texture. */
+	/** A page that talks: its picture, the canvas it's drawn on with its mouth, and that canvas as the book's
+	 * texture. The front cover's is drawn on its board. */
 	type Talking = {
 		picture: ImageBitmap;
 		mouth: Mouth;
 		canvas: HTMLCanvasElement;
 		context: CanvasRenderingContext2D;
 		texture: CanvasTexture;
+		board?: CanvasImageSource;
 	};
 
 	let dialog: HTMLDialogElement;
@@ -51,16 +71,36 @@
 	let playing = $state(true);
 	/** Whether the last page has been read, which shows the end. */
 	let ended = $state(false);
-	/** The first page in view. */
+	/** The first sheet in view, and all of them. */
 	let page = $state(0);
+	let shown = $state<number[]>([0]);
 
 	// The story stays as it was opened while the book is open.
 	// svelte-ignore state_referenced_locally
 	const count = story.pages.length;
+	// svelte-ignore state_referenced_locally
+	const cover = coverOf(story);
+	/** The book's pages: the covers, the story's pages, and endpapers, which depend on how it lies open. */
+	let sheets = $state.raw<Sheet[]>([]);
 	let magazine: LeafThrough | undefined;
+	/** The pages that talk, by their place in the story; the front cover is the first. */
 	const talking = new Map<number, Talking>();
 	const voices = new Map<number, Promise<AudioBuffer | undefined>>();
 	let addresses: string[] = [];
+	/** The pages drawn for the book: the front cover where it doesn't talk, the endpaper, and the back cover,
+	 * which hangs from its left edge one page at a time, and closes the book on its right edge open on two. */
+	let drawn: {
+		front?: HTMLCanvasElement;
+		endpaper?: HTMLCanvasElement;
+		back?: Record<Layout, HTMLCanvasElement>;
+	} = {};
+
+	/** The story's pages after the cover, which the counter counts. */
+	const inside = count - 1;
+	/** The story's page shown first among those in view, by its place in the story. */
+	const first = $derived(
+		shown.map((at) => storyPage(sheets[at])).find((index) => index !== undefined)
+	);
 
 	/** The reading in progress: each new one, and anything that stops it, takes a new number. */
 	let reading = 0;
@@ -97,7 +137,8 @@
 	function paint(page: Talking, open: number) {
 		const { canvas, context } = page;
 		const area = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-		drawTalking(context, page.picture, area, page.mouth, open);
+		if (page.board) drawFront(context, area, page.board, page.picture, page.mouth, open);
+		else drawTalking(context, page.picture, area, page.mouth, open);
 		page.texture.needsUpdate = true;
 		redraw();
 	}
@@ -146,9 +187,11 @@
 		if (!playing || !magazine) return;
 		await still(mine);
 		if (mine !== reading || !magazine) return;
-		const shown = [...magazine.visiblePages].sort((a, b) => a - b);
+		const inView = [...magazine.visiblePages].sort((a, b) => a - b);
 		let told = false;
-		for (const index of shown) {
+		for (const at of inView) {
+			const index = storyPage(sheets[at]);
+			if (index === undefined) continue;
 			const buffer = await voiceOf(index);
 			if (mine !== reading) return;
 			if (!buffer) continue;
@@ -163,7 +206,7 @@
 		}
 		await new Promise((resolve) => (wait = setTimeout(resolve, waitAfter(told))));
 		if (mine !== reading || !magazine) return;
-		if (atEnd(magazine.visiblePages, count)) {
+		if (atEnd(magazine.visiblePages, sheets.length)) {
 			ended = true;
 			playing = false;
 			return;
@@ -208,8 +251,39 @@
 
 	function turned(detail: PageChangeDetail) {
 		page = detail.page;
-		if (!atEnd(detail.visiblePages, count)) ended = false;
+		shown = detail.visiblePages;
+		if (!atEnd(detail.visiblePages, sheets.length)) ended = false;
 		void read();
+	}
+
+	/** What a sheet of the book shows, and how a screen reader names it. */
+	function source(sheet: Sheet): PageSource {
+		const index = storyPage(sheet);
+		// The endpaper's paper, which a page whose picture is missing shows too.
+		const blank = drawn.endpaper ?? document.createElement('canvas');
+		if (sheet.kind === 'cover') {
+			return { src: talking.get(0)?.texture ?? drawn.front ?? blank, alt: t.cover };
+		}
+		if (sheet.kind === 'back') return { src: drawn.back?.[layout] ?? blank, alt: t.back };
+		if (sheet.kind === 'endpaper' || index === undefined) return { src: blank, alt: '' };
+		return {
+			src: talking.get(index)?.texture ?? (addresses[index] || blank),
+			alt: t.pageLabel(index, inside)
+		};
+	}
+
+	/** What a screen reader hears as the pages turn: the covers by name, the story's pages by number. */
+	function describe(visible: number[]) {
+		return visible
+			.map((at) => {
+				const sheet = sheets[at];
+				if (sheet?.kind === 'cover') return t.cover;
+				if (sheet?.kind === 'back') return t.back;
+				if (sheet?.kind === 'page') return t.pageLabel(sheet.index, inside);
+				return '';
+			})
+			.filter(Boolean)
+			.join(', ');
 	}
 
 	onMount(() => {
@@ -218,9 +292,20 @@
 		let closed = false;
 		const landscape = matchMedia('(orientation: landscape)');
 		layout = layoutFor(story, landscape.matches);
+		sheets = sheetsFor(count, layout);
+		// Turned the other way, the book may lie open on two pages, or one, with endpapers or without: it opens
+		// again at the story's page that was in view.
 		const turn = () => {
-			layout = layoutFor(story, landscape.matches);
-			magazine?.update({ layout });
+			const next = layoutFor(story, landscape.matches);
+			if (next === layout) return;
+			const at = first ?? 0;
+			layout = next;
+			sheets = sheetsFor(count, layout);
+			if (!magazine) return;
+			hush();
+			magazine.update({ layout, pages: sheets.map(source) });
+			magazine.goTo(sheetOf(sheets, at));
+			if (playing) void read();
 		};
 		landscape.addEventListener('change', turn);
 		const measure = () => {
@@ -261,35 +346,53 @@
 					return image ? URL.createObjectURL(image) : '';
 				});
 				const size = talkingSize(story);
-				await Promise.all(
-					story.pages.map(async ({ picture, mouth }, index) => {
+				const canvasOf = () => {
+					const canvas = document.createElement('canvas');
+					canvas.width = size.width;
+					canvas.height = size.height;
+					return canvas;
+				};
+				const board = frontBoard(size, cover);
+				const [[single, spread]] = await Promise.all([
+					renderBacks(story, back, size, ['left', 'right'], images),
+					...story.pages.map(async ({ picture, mouth }, index) => {
 						const image = images.get(picture);
-						if (!mouth || !image) return;
+						if (!image || (!mouth && index > 0)) return;
 						const bitmap = await createImageBitmap(image);
-						const canvas = document.createElement('canvas');
-						canvas.width = size.width;
-						canvas.height = size.height;
+						const canvas = canvasOf();
+						const context = canvas.getContext('2d')!;
+						if (!mouth) {
+							// The front cover, which doesn't talk, is drawn once.
+							drawFront(context, size, board, bitmap, undefined, 0);
+							bitmap.close();
+							drawn.front = canvas;
+							return;
+						}
 						const texture = new THREE.CanvasTexture(canvas);
 						texture.colorSpace = THREE.SRGBColorSpace;
-						const context = canvas.getContext('2d')!;
-						const page = { picture: bitmap, mouth, canvas, context, texture };
+						const page = {
+							picture: bitmap,
+							mouth,
+							canvas,
+							context,
+							texture,
+							board: index === 0 ? board : undefined
+						};
 						talking.set(index, page);
 						paint(page, 0);
 					})
-				);
+				]);
+				const endpaper = canvasOf();
+				drawEndpaper(endpaper.getContext('2d')!, size, cover);
+				drawn = { ...drawn, endpaper, back: { single, spread } };
 				if (closed || !container) return;
-				// A page whose picture is missing is blank paper.
-				const blank = document.createElement('canvas');
 				magazine = new LeafThrough(container, {
-					pages: story.pages.map((_, index) => ({
-						src: talking.get(index)?.texture ?? (addresses[index] || blank),
-						alt: t.pageLabel(index + 1, count)
-					})),
+					pages: sheets.map(source),
 					pageAspect: story.height / story.width,
 					layout,
 					loop: false,
 					label: t.label,
-					formatPageLabel: ({ page, pageCount }) => t.pageLabel(page + 1, pageCount),
+					formatPageLabel: ({ visiblePages }) => describe(visiblePages),
 					interaction: { keyboard: 'global' },
 					maxPixelRatio: 2,
 					lighting: { shadowMapSize: 1024 },
@@ -377,16 +480,20 @@
 		>
 			<Icon name="x" class="size-7" />
 		</button>
-		<p
-			class="ml-auto rounded-full bg-white/8 px-4 py-2 font-display text-lg font-semibold tabular-nums backdrop-blur"
-			aria-hidden="true"
-		>
-			{page + 1} / {count}
-		</p>
+		{#if first}
+			<p
+				class="ml-auto rounded-full bg-white/8 px-4 py-2 font-display text-lg font-semibold tabular-nums backdrop-blur"
+				aria-hidden="true"
+			>
+				{first} / {inside}
+			</p>
+		{/if}
 	</header>
 
 	<nav
-		class="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-6 p-4 sm:gap-10"
+		class="absolute inset-x-0 bottom-0 z-10 flex items-center justify-center gap-6 p-4 sm:gap-10 {ended
+			? 'invisible'
+			: ''}"
 		aria-label={t.label}
 	>
 		<button
@@ -422,28 +529,26 @@
 	</nav>
 
 	{#if ended}
-		<div class="absolute inset-0 z-20 grid place-items-center bg-night/55 p-6">
-			<div
-				class="grid w-full max-w-sm justify-items-center gap-4 rounded-4xl bg-dusk p-8 text-center shadow-2xl ring-1 shadow-black/50 ring-white/10"
-				role="status"
+		<!-- The back cover says the end, so the book stays in view, and what comes next is under it. -->
+		<div
+			class="absolute inset-x-0 bottom-0 z-20 flex flex-wrap items-center justify-center gap-3 p-4"
+			role="status"
+		>
+			<span class="sr-only">{t.end}</span>
+			<button
+				type="button"
+				class="inline-flex min-h-16 items-center gap-2 rounded-full bg-mint px-7 font-display text-xl font-semibold text-night shadow-lg ring-[6px] shadow-black/40 ring-white transition active:scale-95 motion-reduce:active:scale-100"
+				onclick={again}
 			>
-				<Bear class="h-24 w-auto" />
-				<p class="font-display text-5xl font-bold text-sun">{t.end}</p>
-				<button
-					type="button"
-					class="inline-flex min-h-14 items-center gap-2 rounded-full bg-mint px-7 font-display text-xl font-semibold text-night shadow-lg shadow-black/30"
-					onclick={again}
-				>
-					<Icon name="repeat" class="size-6" />{t.again}
-				</button>
-				<button
-					type="button"
-					class="inline-flex min-h-12 items-center rounded-full px-5 font-semibold text-white/80 hover:bg-white/10"
-					onclick={() => dialog.close()}
-				>
-					{t.close}
-				</button>
-			</div>
+				<Icon name="repeat" class="size-6" />{t.again}
+			</button>
+			<button
+				type="button"
+				class="inline-flex min-h-12 items-center rounded-full bg-white/12 px-5 font-semibold text-white ring-1 ring-white/20 backdrop-blur hover:bg-white/20"
+				onclick={() => dialog.close()}
+			>
+				{t.close}
+			</button>
 		</div>
 	{/if}
 </dialog>

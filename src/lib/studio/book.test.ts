@@ -1,5 +1,51 @@
 import { expect, it } from 'vitest';
-import { atEnd, bookBox, layoutFor, silentPage, talkingSize, waitAfter } from './book.ts';
+import {
+	atEnd,
+	bookBox,
+	layoutFor,
+	sheetOf,
+	sheetsFor,
+	silentPage,
+	storyPage,
+	talkingSize,
+	waitAfter,
+	type Sheet
+} from './book.ts';
+
+/** A book's sheets in short: C the front cover, E an endpaper, B the back cover, and the story's pages by number. */
+const short = (sheets: Sheet[]) =>
+	sheets
+		.map((sheet) =>
+			sheet.kind === 'page'
+				? String(sheet.index)
+				: { cover: 'C', endpaper: 'E', back: 'B' }[sheet.kind]
+		)
+		.join(' ');
+
+it('reads one page at a time from the front cover to the back cover', () => {
+	expect(short(sheetsFor(1, 'single'))).toBe('C B');
+	expect(short(sheetsFor(4, 'single'))).toBe('C 1 2 3 B');
+	expect(sheetsFor(0, 'single')).toEqual([]);
+});
+
+it('lines the covers with endpapers on two pages, and closes on the back cover', () => {
+	expect(short(sheetsFor(1, 'spread'))).toBe('C E E B');
+	expect(short(sheetsFor(2, 'spread'))).toBe('C E 1 B');
+	expect(short(sheetsFor(3, 'spread'))).toBe('C E 1 2 E B');
+	expect(short(sheetsFor(4, 'spread'))).toBe('C E 1 2 3 B');
+	// The back cover is the back of the last sheet, which takes an even number of pages.
+	for (let count = 1; count < 12; count++) expect(sheetsFor(count, 'spread').length % 2).toBe(0);
+});
+
+it('finds the sheet a story’s page is on, however the book lies open', () => {
+	const single = sheetsFor(4, 'single');
+	const spread = sheetsFor(4, 'spread');
+	expect(single.map(storyPage)).toEqual([0, 1, 2, 3, undefined]);
+	expect(sheetOf(single, 2)).toBe(2);
+	expect(sheetOf(spread, 2)).toBe(3);
+	expect(sheetOf(spread, 0)).toBe(0);
+	expect(sheetOf(spread, 9)).toBe(0);
+});
 
 it('lies open on two pages only when they stand and the screen lies', () => {
 	const standing = { width: 720, height: 1280 };

@@ -1,5 +1,6 @@
 // The studio's state: the story being made, its pages, which one is open, and whether the camera is taking a
-// new page or a page is looked at, told, and given a mouth. The camera, the microphone, and the files on the
+// new page or a page is looked at, told, and given a mouth. The first page is the book's front cover, whose
+// colour and pattern are chosen here too. The camera, the microphone, and the files on the
 // device are each their own module; this joins them up for the page (src/routes/(app)/[[locale=locale]]/story).
 // Browser-only.
 
@@ -13,6 +14,7 @@ import {
 	type CameraProblem,
 	type Facing
 } from './camera.ts';
+import { coverOf, type Cover } from './cover.ts';
 import { decode } from './decode.ts';
 import { coverCrop, storySize, type Size } from './geometry.ts';
 import { opening, type Mouth } from './mouth.ts';
@@ -39,6 +41,7 @@ import {
 	getThumbs,
 	keepStories,
 	replacePicture,
+	setCover,
 	setMouth,
 	setVoice,
 	type Page,
@@ -90,6 +93,8 @@ export class Studio {
 	speaking = $state(false);
 	/** Whether a finger is to draw the open page's mouth. */
 	drawingMouth = $state(false);
+	/** Whether the front cover's colour and pattern are being chosen. */
+	decorating = $state(false);
 	/** Words for a screen reader about what just happened. */
 	announcement = $state('');
 
@@ -108,6 +113,8 @@ export class Studio {
 	#released = false;
 	#voice: Speaking | undefined;
 	#voices = new Map<string, AudioBuffer>();
+	/** The covers as last chosen, which the stage shows at once, ahead of the story as it's written back. */
+	#cover = $state<Cover>();
 
 	constructor() {
 		mute(!this.settings.sounds);
@@ -121,6 +128,16 @@ export class Studio {
 
 	get page(): Page | undefined {
 		return this.pages[this.index]?.page;
+	}
+
+	/** How the story's covers look, once it has a page. */
+	get cover(): Cover | undefined {
+		return this.#cover ?? (this.story && coverOf(this.story));
+	}
+
+	/** Whether the open page is the front cover, the story's first. */
+	get onCover() {
+		return this.view === 'page' && this.index === 0 && Boolean(this.page);
 	}
 
 	/** The shape of the stage: the story's, or what a new story's will be, from the camera. */
@@ -137,6 +154,7 @@ export class Studio {
 	/** Opens a story that's kept, at its last page, or starts a new one. */
 	async open(id: string | null) {
 		const story = id ? await getStory(id).catch(() => undefined) : undefined;
+		this.#cover = undefined;
 		if (story?.pages.length) {
 			this.story = story;
 			const thumbs = await getThumbs(story.pages.map(({ picture }) => picture)).catch(
@@ -212,6 +230,7 @@ export class Studio {
 	newPage() {
 		this.#stopVoice();
 		this.drawingMouth = false;
+		this.decorating = false;
 		this.retaking = false;
 		this.view = 'camera';
 	}
@@ -220,6 +239,7 @@ export class Studio {
 	retake() {
 		this.#stopVoice();
 		this.drawingMouth = false;
+		this.decorating = false;
 		this.retaking = true;
 		this.view = 'camera';
 	}
@@ -236,6 +256,7 @@ export class Studio {
 		if (index < 0 || index >= this.pages.length) return;
 		this.#stopVoice();
 		this.drawingMouth = false;
+		this.decorating = false;
 		this.index = index;
 		this.view = 'page';
 		await this.#showPicture();
@@ -245,7 +266,7 @@ export class Studio {
 	 * Takes the camera's picture as a new page after the open one, or as the open page's picture again. It shows
 	 * at once; its files are written a moment later, in the order things were done.
 	 */
-	snap(locale: { taken: (index: number) => string }) {
+	snap(locale: { taken: (index: number) => string; coverTaken: string }) {
 		const video = this.video;
 		const taken = this.taken;
 		if (!video?.videoWidth || !taken || this.view !== 'camera') return;
@@ -282,7 +303,7 @@ export class Studio {
 				if (saved) this.story = saved;
 			});
 			void thumb.then((address) => this.#setThumb(page.id, address));
-			this.announcement = locale.taken(at + 1);
+			this.announcement = at ? locale.taken(at) : locale.coverTaken;
 			return;
 		}
 
@@ -316,7 +337,7 @@ export class Studio {
 			if (saved) this.story = saved;
 		});
 		void thumb.then((address) => this.#setThumb(page.id, address));
-		this.announcement = locale.taken(at + 1);
+		this.announcement = at ? locale.taken(at) : locale.coverTaken;
 	}
 
 	/** Called with a new story's ID as its first page is taken. */
@@ -348,7 +369,7 @@ export class Studio {
 	}
 
 	/** The talk button is let go: what was said becomes the page's voice, and plays back. */
-	async stopTalking(locale: { told: (index: number) => string }) {
+	async stopTalking(locale: { told: (index: number) => string; coverTold: string }) {
 		this.#released = true;
 		if (!this.recording) return;
 		const page = this.page!;
@@ -365,7 +386,7 @@ export class Studio {
 			const saved = await setVoice(this.story!.id, page.id, { sound, seconds });
 			if (saved) this.story = saved;
 		});
-		this.announcement = locale.told(at + 1);
+		this.announcement = at ? locale.told(at) : locale.coverTold;
 		if (this.page?.id === page.id) this.hear();
 	}
 
@@ -430,12 +451,27 @@ export class Studio {
 		if (mouth && page.voice) void this.hear();
 	}
 
+	/** Gives the front cover the colour or the pattern a child picked. */
+	setCover(change: Partial<Cover>) {
+		const story = this.story;
+		const cover = this.cover;
+		if (!story || !cover) return;
+		const chosen = { ...cover, ...change };
+		this.#cover = chosen;
+		tap();
+		this.#write(async () => {
+			const saved = await setCover(story.id, chosen);
+			if (saved) this.story = saved;
+		});
+	}
+
 	/** Deletes the open page, and opens the one before it, or the camera when none is left. */
 	async deletePage(locale: { removed: string }) {
 		const page = this.page;
 		if (!page || !this.story) return;
 		this.#stopVoice();
 		this.drawingMouth = false;
+		this.decorating = false;
 		pop();
 		const at = this.index;
 		const [gone] = this.pages.splice(at, 1);

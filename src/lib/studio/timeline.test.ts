@@ -12,12 +12,14 @@ it('shows a told page as long as its voice and a breath after, and a silent one 
 	expect(turns.map(({ frames }) => frames)).toEqual([
 		Math.round((2.2 + toldPause) * videoFps),
 		silentPage * videoFps,
-		Math.round((1 + toldPause) * videoFps)
+		Math.round((1 + toldPause) * videoFps),
+		silentPage * videoFps
 	]);
-	expect(turns.map(({ id, picture }) => [id, picture])).toEqual([
-		['a', 'pa'],
-		['b', 'pb'],
-		['c', 'pc']
+	expect(turns.map(({ kind, id, picture }) => [kind, id, picture])).toEqual([
+		['cover', 'a', 'pa'],
+		['page', 'b', 'pb'],
+		['page', 'c', 'pc'],
+		['back', 'back', '']
 	]);
 });
 
@@ -28,7 +30,16 @@ it('starts each page on a whole frame, right after the one before', () => {
 	]);
 	expect(turns[0].start).toBe(0);
 	expect(turns[1].start).toBe(turns[0].frames / videoFps);
-	expect(lengthOf(turns)).toBe((turns[0].frames + turns[1].frames) / videoFps);
+	expect(turns[2].start).toBe((turns[0].frames + turns[1].frames) / videoFps);
+	expect(lengthOf(turns)).toBe(
+		(turns[0].frames + turns[1].frames + silentPage * videoFps) / videoFps
+	);
+});
+
+it('ends on the back cover, even for a story that is only a cover', () => {
+	const turns = timeline([{ id: 'a', picture: 'pa' }]);
+	expect(turns.map(({ kind }) => kind)).toEqual(['cover', 'back']);
+	expect(turns[1].start).toBe(silentPage);
 });
 
 it('takes a page with a voice but no length for a silent one', () => {

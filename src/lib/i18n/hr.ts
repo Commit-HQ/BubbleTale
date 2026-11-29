@@ -166,10 +166,13 @@ export const hr: Messages = {
 			read: 'Čitaj knjigu',
 			save: 'Napravi video',
 			hints: {
-				first: 'Nacrtaj prvu sliku svoje priče, pa je škljocni crvenim gumbom!',
+				first: 'Nacrtaj naslovnicu svoje priče, pa je škljocni crvenim gumbom!',
+				cover: 'Ovo je naslovnica tvoje knjige. Drži žuti gumb i reci kako se priča zove!',
+				afterCover: 'Sad škljocni prvu stranicu svoje priče!',
 				talk: 'Sad drži žuti gumb i ispričaj što se događa.',
 				next: 'Škljocni sljedeću stranicu ili čitaj svoju knjigu!',
-				retake: 'Škljocni ovu stranicu ponovno.'
+				retake: 'Škljocni ovu stranicu ponovno.',
+				retakeCover: 'Škljocni naslovnicu ponovno.'
 			},
 			talk: 'Drži i pričaj',
 			talkAgain: 'Drži i ispričaj ponovno',
@@ -180,6 +183,25 @@ export const hr: Messages = {
 			mouthHint: 'Prstom povuci crtu preko usta',
 			mouthRemove: 'Makni usta',
 			mouthDone: 'Gotovo',
+			decorate: 'Ukrasi korice',
+			decorateDone: 'Gotovo',
+			coverColour: 'Boja korica',
+			coverPattern: 'Uzorak korica',
+			colours: {
+				red: 'Crvene',
+				blue: 'Plave',
+				green: 'Zelene',
+				yellow: 'Žute',
+				purple: 'Ljubičaste',
+				pink: 'Ružičaste'
+			},
+			patterns: {
+				plain: 'Bez uzorka',
+				dots: 'Točkice',
+				stars: 'Zvjezdice',
+				hearts: 'Srca',
+				flowers: 'Cvjetići'
+			},
 			retake: 'Škljocni ovu stranicu ponovno',
 			removePage: 'Obriši ovu stranicu',
 			removePageTitle: 'Obrisati ovu stranicu?',
@@ -188,8 +210,11 @@ export const hr: Messages = {
 			keepPage: 'Ostavi je',
 			strip: 'Stranice',
 			page: (index: number, voiced: boolean) => `Stranica ${index}${voiced ? ', ispričana' : ''}`,
+			coverPage: (voiced: boolean) => `Naslovnica${voiced ? ', ispričana' : ''}`,
 			taken: (index: number) => `Snimljena je ${index}. stranica`,
+			coverTaken: 'Snimljena je naslovnica',
 			told: (index: number) => `Ispričana je ${index}. stranica`,
+			coverTold: 'Ispričana je naslovnica',
 			removed: 'Stranica je obrisana',
 			voiceProblems: {
 				denied:
@@ -228,6 +253,8 @@ export const hr: Messages = {
 			next: 'Sljedeća stranica',
 			again: 'Čitaj ponovno',
 			pageLabel: (page: number, count: number) => `Stranica ${page} od ${count}`,
+			cover: 'Naslovnica',
+			back: 'Zadnja korica',
 			end: 'Kraj'
 		},
 		video: {

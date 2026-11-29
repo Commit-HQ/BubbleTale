@@ -25,6 +25,49 @@ export function waitAfter(voiced: boolean) {
 	return voiced ? afterVoice : silentPage;
 }
 
+/**
+ * What a book's sheet shows: the front cover, which is the story's first page; one of the story's other pages,
+ * by its place in the story; the paper inside the covers; or the back cover, which makes itself (cover.ts).
+ */
+export type Sheet =
+	{ kind: 'cover' } | { kind: 'page'; index: number } | { kind: 'endpaper' } | { kind: 'back' };
+
+/**
+ * The book's pages in order, for a story of `count` pages. One page at a time, it's the front cover, the
+ * story's other pages, and the back cover. Open on two pages, LeafThrough lays the front cover alone on the
+ * right, then pairs the pages, 1 with 2, 3 with 4, and the book closes on its back cover only when that's the
+ * back of the last sheet, which takes an even number of pages. So an endpaper goes inside the front cover, the
+ * first page of the story facing it as in a picture book, and another inside the back cover when the count
+ * needs one.
+ */
+export function sheetsFor(count: number, layout: Layout): Sheet[] {
+	if (count <= 0) return [];
+	const inside: Sheet[] = Array.from({ length: count - 1 }, (_, at) => ({
+		kind: 'page',
+		index: at + 1
+	}));
+	if (layout === 'single') return [{ kind: 'cover' }, ...inside, { kind: 'back' }];
+	const sheets: Sheet[] = [{ kind: 'cover' }, { kind: 'endpaper' }, ...inside];
+	if (sheets.length % 2 === 0) sheets.push({ kind: 'endpaper' });
+	sheets.push({ kind: 'back' });
+	return sheets;
+}
+
+/** The story's page a sheet shows, by its place in the story, the front cover being the first. */
+export function storyPage(sheet: Sheet | undefined) {
+	if (sheet?.kind === 'cover') return 0;
+	if (sheet?.kind === 'page') return sheet.index;
+	return undefined;
+}
+
+/** The sheet that shows the story's page `index`, or the front cover's for a page the sheets don't have. */
+export function sheetOf(sheets: Sheet[], index: number) {
+	return Math.max(
+		0,
+		sheets.findIndex((sheet) => storyPage(sheet) === index)
+	);
+}
+
 /** Whether the pages in view are the book's last ones, so there's nothing left to turn to. */
 export function atEnd(visible: number[], count: number) {
 	return count > 0 && visible.includes(count - 1);

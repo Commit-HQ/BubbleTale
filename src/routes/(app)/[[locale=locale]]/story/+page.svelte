@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Book from '#lib/app/Book.svelte';
 	import ConfirmDialog from '#lib/app/ConfirmDialog.svelte';
+	import CoverChoices from '#lib/app/CoverChoices.svelte';
 	import GateDialog from '#lib/app/GateDialog.svelte';
 	import PageStrip from '#lib/app/PageStrip.svelte';
 	import ShutterButton from '#lib/app/ShutterButton.svelte';
@@ -11,7 +12,7 @@
 	import VideoDialog from '#lib/app/VideoDialog.svelte';
 	import { pillButton, roundButton, smallButton } from '#lib/app/ui.ts';
 	import Icon from '#lib/components/Icon.svelte';
-	import { messages } from '#lib/i18n/index.ts';
+	import { formatDate, messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
 	import { wake } from '#lib/studio/sound.ts';
 	import type { Story } from '#lib/studio/stories.ts';
@@ -20,7 +21,8 @@
 	import type { PageProps } from './$types';
 
 	// The studio, where a story is made page by page: the camera takes a page's picture, the yellow button held
-	// down tells it, and a line across a mouth makes the picture talk. A tablet held landscape has the big
+	// down tells it, and a line across a mouth makes the picture talk. The first page is the book's front cover,
+	// told with the story's name and decorated with a colour and a pattern. A tablet held landscape has the big
 	// buttons down the side, a phone held upright under the page, where thumbs reach. The story in the address
 	// opens at its last page; without one, the first picture starts a new story, which the address then names,
 	// so going back to it or reloading returns to it. `read` in the address opens the story as a book.
@@ -41,14 +43,28 @@
 	const hint = $derived(
 		live
 			? studio.retaking
-				? t.studio.hints.retake
+				? studio.index
+					? t.studio.hints.retake
+					: t.studio.hints.retakeCover
 				: studio.pages.length
 					? ''
 					: t.studio.hints.first
-			: studio.page?.voice
-				? t.studio.hints.next
-				: t.studio.hints.talk
+			: studio.onCover
+				? studio.page?.voice
+					? studio.pages.length > 1
+						? t.studio.hints.next
+						: t.studio.hints.afterCover
+					: t.studio.hints.cover
+				: studio.page?.voice
+					? t.studio.hints.next
+					: t.studio.hints.talk
 	);
+	/** The back cover's words, for the book and the video. */
+	const backWords = (story: Story) => ({
+		end: t.book.end,
+		day: formatDate(data.locale, story.created),
+		name: 'BubbleTale'
+	});
 
 	/** The big red button: a picture, or the camera for a new page from a page being looked at. */
 	function shutter() {
@@ -190,7 +206,14 @@
 	<div class="view grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-2 p-3 pb-1">
 		<Stage {studio} t={t.studio} />
 		<div class="flex min-h-12 flex-wrap items-center justify-center gap-2">
-			{#if !live && studio.drawingMouth}
+			{#if !live && studio.decorating && studio.cover}
+				<CoverChoices
+					cover={studio.cover}
+					t={t.studio}
+					onchange={(change) => studio.setCover(change)}
+					ondone={() => (studio.decorating = false)}
+				/>
+			{:else if !live && studio.drawingMouth}
 				<p class="mr-2 font-display text-lg font-semibold">{t.studio.mouthHint}</p>
 				{#if studio.page?.mouth}
 					<button
@@ -221,6 +244,17 @@
 				>
 					<Icon name={studio.speaking ? 'square' : 'volume2'} class="size-6" />
 				</button>
+				{#if studio.onCover}
+					<button
+						type="button"
+						class="{smallButton} bg-pink! text-night!"
+						aria-label={t.studio.decorate}
+						disabled={studio.recording}
+						onclick={() => (studio.decorating = true)}
+					>
+						<Icon name="sparkles" class="size-6" />
+					</button>
+				{/if}
 				<button
 					type="button"
 					class={smallButton}
@@ -265,6 +299,7 @@
 			index={studio.index}
 			{live}
 			shape={studio.shape}
+			cover={studio.cover}
 			t={t.studio}
 			onselect={(index) => studio.select(index)}
 			onnew={() => studio.newPage()}
@@ -323,7 +358,12 @@
 </div>
 
 {#if reading}
-	<Book story={reading} t={t.book} onclose={() => (reading = undefined)} />
+	<Book
+		story={reading}
+		t={t.book}
+		back={backWords(reading)}
+		onclose={() => (reading = undefined)}
+	/>
 {/if}
 
 {#if removing}
@@ -352,6 +392,7 @@
 	<VideoDialog
 		story={saving}
 		quality={studio.settings.video}
+		back={backWords(saving)}
 		t={t.video}
 		onclose={() => (saving = undefined)}
 	/>

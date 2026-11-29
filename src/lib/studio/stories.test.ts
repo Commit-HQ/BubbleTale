@@ -27,6 +27,15 @@ const page = (id: string) => ({ id, picture: `${id}-picture` });
 const ids = (saved: Stories.Story | undefined) => saved?.pages.map(({ id }) => id);
 
 describe('a story', () => {
+	it('keeps the colour and pattern chosen for its covers', async () => {
+		await stories.createStory(story('a'));
+		await stories.addPage('a', page('one'), jpeg('1'));
+		const saved = await stories.setCover('a', { colour: 'pink', pattern: 'hearts' });
+		expect(saved?.cover).toEqual({ colour: 'pink', pattern: 'hearts' });
+		expect((await stories.getStory('a'))?.cover).toEqual({ colour: 'pink', pattern: 'hearts' });
+		expect(ids(saved)).toEqual(['one']);
+	});
+
 	it('keeps its pages in order, each with its picture’s files', async () => {
 		await stories.createStory(story('a'));
 		await stories.addPage('a', page('one'), jpeg('1'));

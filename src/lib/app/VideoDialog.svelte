@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
+	import { coverOf, drawFront, frontBoard, type BackWords } from '#lib/studio/cover.ts';
 	import { decode } from '#lib/studio/decode.ts';
 	import type { Quality } from '#lib/studio/settings.ts';
 	import { getImage, voiced, type Story } from '#lib/studio/stories.ts';
@@ -9,16 +10,19 @@
 
 	// Making the story's video, then handing it on: shared to another app where the device can, such as the photo
 	// library or a messaging app, or saved as a file. Sharing needs a fresh tap, so it waits for one once the
-	// video is ready, rather than starting itself. The story's first page shows while the video is made.
+	// video is ready, rather than starting itself. The story's front cover shows while the video is made.
 	let {
 		story,
 		quality,
+		back,
 		t,
 		onclose
 	}: {
 		story: Story;
 		/** How finely the video is encoded, from the settings. */
 		quality: Quality;
+		/** The back cover's words. */
+		back: BackWords;
 		t: Messages['app']['video'];
 		onclose: () => void;
 	} = $props();
@@ -41,7 +45,8 @@
 				progress: (count) => (done = count),
 				canvas: canvas!,
 				signal: making.signal,
-				quality
+				quality,
+				back
 			});
 			const name = fileName(t.fileName, story, made);
 			const file = new File([made.blob], name, { type: made.blob.type });
@@ -65,13 +70,15 @@
 
 	onMount(() => {
 		dialog.showModal();
-		// The story's first page while its video is made, which a browser that records the story as it plays
+		// The story's front cover while its video is made, which a browser that records the story as it plays
 		// then plays over.
 		void decode(getImage, story.pages[0].picture).then((picture) => {
 			if (picture && canvas && phase === 'making' && !canvas.width) {
-				canvas.width = picture.width;
-				canvas.height = picture.height;
-				canvas.getContext('2d')!.drawImage(picture, 0, 0);
+				const size = { width: story.width, height: story.height };
+				canvas.width = size.width;
+				canvas.height = size.height;
+				const board = frontBoard(size, coverOf(story));
+				drawFront(canvas.getContext('2d')!, size, board, picture, undefined, 0);
 			}
 			picture?.close();
 		});

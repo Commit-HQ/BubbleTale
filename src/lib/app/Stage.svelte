@@ -2,12 +2,14 @@
 	import Bear from '#lib/components/Bear.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
+	import { drawFront, frontBoard, pictureBox } from '#lib/studio/cover.ts';
 	import { fit } from '#lib/studio/geometry.ts';
 	import { drawTalking, isMouth, normalize, type Mouth, type Point } from '#lib/studio/mouth.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
 
 	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
-	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. While a
+	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
+	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). While a
 	// mouth is drawn, a finger drags a line across it, and a hand shows how. Before the camera shows, a bear says
 	// what to do, in the largest words the studio shows, which are in the page as it loads.
 	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
@@ -45,13 +47,12 @@
 		if (canvas.height !== height) canvas.height = height;
 		const context = canvas.getContext('2d')!;
 		const area = { x: 0, y: 0, width, height };
-		drawTalking(
-			context,
-			picture,
-			area,
-			studio.drawingMouth ? undefined : studio.page?.mouth,
-			studio.mouthOpen()
-		);
+		const mouth = studio.drawingMouth ? undefined : studio.page?.mouth;
+		const cover = studio.onCover ? studio.cover : undefined;
+		if (cover) {
+			const board = frontBoard(area, cover);
+			drawFront(context, area, board, picture, mouth, studio.mouthOpen());
+		} else drawTalking(context, picture, area, mouth, studio.mouthOpen());
 		if (draft) {
 			context.save();
 			context.lineCap = 'round';
@@ -70,7 +71,16 @@
 
 	// Drawn again whenever what's on it changes, and every frame while a voice is heard, for the mouth.
 	$effect(() => {
-		void [studio.picture, studio.page?.mouth, studio.drawingMouth, draft, box, studio.view];
+		void [
+			studio.picture,
+			studio.page?.mouth,
+			studio.drawingMouth,
+			draft,
+			box,
+			studio.view,
+			studio.onCover,
+			studio.cover
+		];
 		draw();
 		if (!studio.recording && !studio.speaking) return;
 		let frame = requestAnimationFrame(function loop() {
@@ -104,9 +114,12 @@
 		if (draft?.pointer !== event.pointerId || !box) return;
 		const { a, b } = draft;
 		draft = undefined;
+		// On the front cover, the mouth is on the picture, which is smaller than the board.
+		const whole = { x: 0, y: 0, width: box.width, height: box.height };
+		const area = studio.onCover ? pictureBox(whole) : whole;
 		const share = (at: Point) => ({
-			x: Math.min(1, Math.max(0, at.x / box.width)),
-			y: Math.min(1, Math.max(0, at.y / box.height))
+			x: Math.min(1, Math.max(0, (at.x - area.x) / area.width)),
+			y: Math.min(1, Math.max(0, (at.y - area.y) / area.height))
 		});
 		const mouth: Mouth = normalize({ a: share(a), b: share(b) });
 		// A short line was a tap: the hand goes on showing what to do.
