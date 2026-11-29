@@ -19,7 +19,7 @@
 
 Kids make a picture book of their own and tell it in their own voice: a drawing, a toy, a trip, snapped page by page with the big red button. On each page they hold the yellow button and tell what happens, like on a walkie-talkie: let go, and the page is told. Draw a line across a mouth, and the drawing talks along. Press play, and the book turns its pages by itself, each in the child's voice.
 
-BubbleTale is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard) and [BubbleCam](https://github.com/Commit-HQ/BubbleCam), made for kindergartens, the parents of their children, and anyone with a crayon and a tablet. No sign-ups, no ads, no tracking, and nothing ever leaves the device.
+BubbleTale is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard), [BubbleCam](https://github.com/Commit-HQ/BubbleCam), and [BubbleZoo](https://github.com/Commit-HQ/BubbleZoo), made for kindergartens, the parents of their children, and anyone with a crayon and a tablet. No sign-ups, no ads, no tracking, and nothing ever leaves the device.
 
 ## What it does
 
