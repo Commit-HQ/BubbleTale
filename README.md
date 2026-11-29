@@ -67,7 +67,7 @@ Pull requests, ideas, and bug reports are all welcome. 💛
 - Add interface copy to both `src/lib/i18n/en.ts` and `hr.ts`.
 - Bundling a new asset or library? Add its license to `static/third-party-notices.txt`.
 
-Conventions live in the [architecture notes](docs/architecture.md), and the reasons behind the app's behaviour in the [decisions](docs/decisions.md).
+Conventions live in the [architecture notes](docs/architecture.md), the words for what a story is made of in [CONTEXT.md](CONTEXT.md), what BubbleTale set out to be in the [product specification](docs/product-spec.md), and the reasons behind the app's behaviour in the [decisions](docs/decisions.md) and the [ADRs](docs/adr).
 
 ## Made by Commit
 

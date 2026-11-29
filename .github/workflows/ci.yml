@@ -9,7 +9,8 @@ concurrency:
 permissions:
   contents: read
 jobs:
-  # Validation only: needs no cloud credentials and never deploys.
+  # Validation only: needs no cloud credentials and never deploys. Deployment, when added, is a separate
+  # opt-in workflow.
   validate:
     runs-on: ubuntu-latest
     env:

@@ -95,6 +95,7 @@ src/
   hooks.server.ts       Document language and font preloads, while prerendering
   params.ts             The language prefix matcher
 static/                 Icons, headers, robots.txt, and third-party notices
-docs/                   Architecture, decisions, development, hosting
+docs/                   Architecture, decisions and ADRs, the product specification, development, hosting
+CONTEXT.md              The words for stories, pages, voices, and mouths
 wrangler.jsonc          The Cloudflare Worker that serves build/
 ```
