@@ -7,10 +7,10 @@ it('turns a line drawn from right to left around, so the jaw drops downwards', (
 	expect(normalize(normalize(line))).toEqual(normalize(line));
 });
 
-it('takes a short line for a tap, measured as the picture looks', () => {
-	const size = { width: 1280, height: 720 };
-	expect(isMouth({ a: { x: 0.5, y: 0.5 }, b: { x: 0.51, y: 0.5 } }, size)).toBe(false);
-	expect(isMouth({ a: { x: 0.4, y: 0.5 }, b: { x: 0.6, y: 0.5 } }, size)).toBe(true);
+it('takes a line the finger hardly moved for for a tap, and any longer one for a mouth, however small', () => {
+	expect(isMouth({ x: 100, y: 100 }, { x: 103, y: 102 })).toBe(false);
+	expect(isMouth({ x: 100, y: 100 }, { x: 108, y: 101 })).toBe(true);
+	expect(isMouth({ x: 100, y: 100 }, { x: 300, y: 120 })).toBe(true);
 });
 
 it('keeps the mouth shut for a room’s hum and opens it wide for a loud voice', () => {

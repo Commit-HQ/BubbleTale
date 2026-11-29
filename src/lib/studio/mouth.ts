@@ -20,16 +20,16 @@ export function normalize(mouth: Mouth): Mouth {
 	return mouth.a.x <= mouth.b.x ? mouth : { a: mouth.b, b: mouth.a };
 }
 
+/** How far a finger may move on the screen, in CSS pixels, and still be a tap rather than a line. */
+export const tapMove = 6;
+
 /**
- * Whether a line drawn on a picture of `size` is long enough to be a mouth: a short one was a tap. It's measured
- * in the picture's pixels, so a wide picture's shares count as they look.
+ * Whether a line drawn on the screen from `from` to `to`, in CSS pixels, is a mouth: one the finger hardly
+ * moved for was a tap. Measured on the screen, not the picture, so a mouth can be as small as a character's
+ * on a page drawn small.
  */
-export function isMouth(mouth: Mouth, size: { width: number; height: number }) {
-	const length = Math.hypot(
-		(mouth.b.x - mouth.a.x) * size.width,
-		(mouth.b.y - mouth.a.y) * size.height
-	);
-	return length >= Math.min(size.width, size.height) * 0.05;
+export function isMouth(from: Point, to: Point) {
+	return Math.hypot(to.x - from.x, to.y - from.y) >= tapMove;
 }
 
 /** How far the mouth opens, from 0 to 1, for a loudness from 0 to 1: a room's hum keeps it shut. */
@@ -53,7 +53,7 @@ export function drawTalking(
 	const a = { x: box.x + mouth.a.x * box.width, y: box.y + mouth.a.y * box.height };
 	const b = { x: box.x + mouth.b.x * box.width, y: box.y + mouth.b.y * box.height };
 	const length = Math.hypot(b.x - a.x, b.y - a.y);
-	if (length < 4) return;
+	if (length < 2) return;
 	const half = length / 2;
 	const angle = Math.atan2(b.y - a.y, b.x - a.x);
 	const centre = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };

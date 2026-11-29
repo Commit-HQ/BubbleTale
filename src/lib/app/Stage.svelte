@@ -4,7 +4,7 @@
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { drawFront, frontBoard, pictureBox } from '#lib/studio/cover.ts';
 	import { fit } from '#lib/studio/geometry.ts';
-	import { drawTalking, isMouth, normalize, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import { drawTalking, isMouth, normalize, type Point } from '#lib/studio/mouth.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
 	import { voiceColours } from './ui.ts';
 
@@ -12,8 +12,9 @@
 	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
 	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). A page with
 	// several voices moves the mouth of the one heard. While a mouth is drawn, a finger drags a line across it, a
-	// hand shows how, and the mouths the page has show as lines in their voices' colours. Before the camera shows, a bear says
-	// what to do, in the largest words the studio shows, which are in the page as it loads.
+	// hand shows how, and the mouths the page has show as lines in their voices' colours; a mouth can be as small as
+	// the finger draws it. Before the camera shows, a bear says what to do, in the largest words the studio shows,
+	// which are in the page as it loads.
 	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
 
 	let spaceWidth = $state(0);
@@ -64,10 +65,17 @@
 				context.lineCap = 'round';
 				context.strokeStyle = voiceColours[at % voiceColours.length];
 				context.globalAlpha = chosen && draft ? 0.35 : chosen ? 1 : 0.7;
-				context.lineWidth = (chosen ? 9 : 6) * ratio;
+				const from = {
+					x: on.x + voice.mouth.a.x * on.width,
+					y: on.y + voice.mouth.a.y * on.height
+				};
+				const to = { x: on.x + voice.mouth.b.x * on.width, y: on.y + voice.mouth.b.y * on.height };
+				// A small mouth's line is thinner, so it doesn't hide the face.
+				const long = Math.hypot(to.x - from.x, to.y - from.y) / ratio;
+				context.lineWidth = Math.min(chosen ? 9 : 6, Math.max(2.5, long * 0.3)) * ratio;
 				context.beginPath();
-				context.moveTo(on.x + voice.mouth.a.x * on.width, on.y + voice.mouth.a.y * on.height);
-				context.lineTo(on.x + voice.mouth.b.x * on.width, on.y + voice.mouth.b.y * on.height);
+				context.moveTo(from.x, from.y);
+				context.lineTo(to.x, to.y);
 				context.stroke();
 				context.restore();
 			});
@@ -77,13 +85,16 @@
 			context.lineCap = 'round';
 			// In the colour of the voice whose mouth it is.
 			context.strokeStyle = voiceColours[studio.voiceAt % voiceColours.length];
-			context.lineWidth = 18 * ratio;
+			// Thinner for a small mouth, so the face under it shows while it's drawn.
+			const long = Math.hypot(draft.b.x - draft.a.x, draft.b.y - draft.a.y);
+			const thick = Math.min(18, Math.max(5, long * 0.4));
+			context.lineWidth = thick * ratio;
 			context.beginPath();
 			context.moveTo(draft.a.x * ratio, draft.a.y * ratio);
 			context.lineTo(draft.b.x * ratio, draft.b.y * ratio);
 			context.stroke();
 			context.strokeStyle = '#fff';
-			context.lineWidth = 7 * ratio;
+			context.lineWidth = thick * 0.4 * ratio;
 			context.stroke();
 			context.restore();
 		}
@@ -143,9 +154,8 @@
 			x: Math.min(1, Math.max(0, (at.x - area.x) / area.width)),
 			y: Math.min(1, Math.max(0, (at.y - area.y) / area.height))
 		});
-		const mouth: Mouth = normalize({ a: share(a), b: share(b) });
-		// A short line was a tap: the hand goes on showing what to do.
-		if (studio.shape && isMouth(mouth, studio.shape)) studio.setMouth(mouth);
+		// A line the finger hardly moved for was a tap: the hand goes on showing what to do.
+		if (isMouth(a, b)) studio.setMouth(normalize({ a: share(a), b: share(b) }));
 	}
 </script>
 
