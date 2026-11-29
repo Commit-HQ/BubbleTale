@@ -2,6 +2,10 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.1.1 (2026-11-29)
+
+- A page shows its picture as soon as it's taken. In 0.1.0 the white flash of the shutter stayed over it until the studio was opened again, and the hand that shows how to draw a mouth stood still.
+
 ## 0.1.0 (2026-11-29)
 
 The first BubbleTale: a picture book that a child makes and tells.
