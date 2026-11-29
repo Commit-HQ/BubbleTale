@@ -1,7 +1,7 @@
 // The studio's state: the story being made, its pages, which one is open, and whether the camera is taking a
 // new page or a page is looked at, told, and given a mouth. A page can have a few voices, characters that talk one
 // after another, each with its own mouth: one of them is chosen, and the talk button and the mouth are its. The first page is the book's front cover, whose
-// colour and pattern are chosen here too. The camera, the microphone, and the files on the
+// colour, pattern, picture's shape, and stickers are chosen here too. The camera, the microphone, and the files on the
 // device are each their own module; this joins them up for the page (src/routes/(app)/[[locale=locale]]/story).
 // Browser-only.
 
@@ -33,6 +33,7 @@ import {
 	wake,
 	type Speaking
 } from './sound.ts';
+import { addSticker, moveSticker, type StickerKind } from './stickers.ts';
 import {
 	addPage,
 	createStory,
@@ -104,7 +105,7 @@ export class Studio {
 	speakingAt = $state<number>();
 	/** Whether a finger is to draw the open page's mouth. */
 	drawingMouth = $state(false);
-	/** Whether the front cover's colour and pattern are being chosen. */
+	/** Whether the front cover is being decorated. */
 	decorating = $state(false);
 	/** Words for a screen reader about what just happened. */
 	announcement = $state('');
@@ -565,18 +566,58 @@ export class Studio {
 		);
 	}
 
-	/** Gives the front cover the colour or the pattern a child picked. */
+	/** Gives the front cover the colour, the pattern, or the picture's shape a child picked. */
 	setCover(change: Partial<Cover>) {
+		if (this.#changeCover(change)) tap();
+	}
+
+	/** Sticks a sticker on the front cover, by the picture's edge, a little turned. */
+	addSticker(kind: StickerKind, locale: { stuck: string }) {
+		const cover = this.cover;
+		if (!cover) return;
+		const turn = (Math.random() - 0.5) * 0.5;
+		if (!this.#changeCover({ stickers: addSticker(cover.stickers, kind, turn) })) return;
+		tap();
+		this.announcement = locale.stuck;
+	}
+
+	/**
+	 * Moves the sticker at `at` on the front cover to `to`, in shares of the cover, on top of the others, while a
+	 * finger drags it, and returns its place now. `dropSticker` keeps where it ends up.
+	 */
+	moveSticker(at: number, to: { x: number; y: number }) {
+		const cover = this.cover;
+		if (!cover?.stickers[at]) return at;
+		this.#cover = { ...cover, stickers: moveSticker(cover.stickers, at, to) };
+		return cover.stickers.length - 1;
+	}
+
+	/** Keeps where a dragged sticker was let go. */
+	dropSticker() {
+		this.#changeCover({});
+	}
+
+	/** Peels the sticker at `at` off the front cover. */
+	removeSticker(at: number, locale: { peeled: string }) {
+		const cover = this.cover;
+		if (!cover?.stickers[at]) return;
+		this.#changeCover({ stickers: cover.stickers.filter((_, index) => index !== at) });
+		pop();
+		this.announcement = locale.peeled;
+	}
+
+	/** Shows the covers changed at once, and keeps them on the device after what's being written. */
+	#changeCover(change: Partial<Cover>) {
 		const story = this.story;
 		const cover = this.cover;
-		if (!story || !cover) return;
+		if (!story || !cover) return false;
 		const chosen = { ...cover, ...change };
 		this.#cover = chosen;
-		tap();
 		this.#write(async () => {
 			const saved = await setCover(story.id, chosen);
 			if (saved) this.story = saved;
 		});
+		return true;
 	}
 
 	/**

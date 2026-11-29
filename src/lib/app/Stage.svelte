@@ -2,15 +2,17 @@
 	import Bear from '#lib/components/Bear.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import { drawFront, frontBoard, pictureBox } from '#lib/studio/cover.ts';
+	import { drawFront, frontOf, pictureBox } from '#lib/studio/cover.ts';
 	import { fit } from '#lib/studio/geometry.ts';
 	import { drawTalking, isMouth, normalize, type Point } from '#lib/studio/mouth.ts';
+	import { stickerAt } from '#lib/studio/stickers.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
 	import { voiceColours } from './ui.ts';
 
 	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
 	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
-	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). A page with
+	// page is the front cover: its picture on a board in the colour and pattern chosen, cut to its shape, with the
+	// stickers on it (cover.ts), which a finger drags while the cover is decorated, or taps to peel off. A page with
 	// several voices moves the mouth of the one heard. While a mouth is drawn, a finger drags a line across it, a
 	// hand shows how, and the mouths the page has show as lines in their voices' colours; a mouth can be as small as
 	// the finger draws it. Arrows at the top move the open page earlier or later in the story. Before the camera
@@ -23,6 +25,10 @@
 	let canvas = $state<HTMLCanvasElement>();
 	/** The line being drawn across a mouth, in the stage's pixels, and the finger drawing it. */
 	let draft = $state<{ a: Point; b: Point; pointer: number }>();
+	/** The sticker a finger holds on the front cover: its place among the stickers, where the finger first was and
+	 * how far it is from the sticker's middle, in the stage's pixels, and whether it has moved, which a tap hasn't. */
+	let holding: { at: number; pointer: number; from: Point; off: Point; moved: boolean } | undefined;
+	const decorating = $derived(studio.decorating && studio.onCover && !studio.drawingMouth);
 
 	const box = $derived(
 		studio.shape && spaceWidth && spaceHeight
@@ -57,10 +63,8 @@
 		const area = { x: 0, y: 0, width, height };
 		const mouth = studio.drawingMouth ? undefined : studio.activeMouth;
 		const cover = studio.onCover ? studio.cover : undefined;
-		if (cover) {
-			const board = frontBoard(area, cover);
-			drawFront(context, area, board, picture, mouth, studio.mouthOpen());
-		} else drawTalking(context, picture, area, mouth, studio.mouthOpen());
+		if (cover) drawFront(context, area, frontOf(area, cover), picture, mouth, studio.mouthOpen());
+		else drawTalking(context, picture, area, mouth, studio.mouthOpen());
 		if (studio.drawingMouth) {
 			const on = cover ? pictureBox(area) : area;
 			studio.page?.voices.forEach((voice, at) => {
@@ -138,6 +142,7 @@
 	}
 
 	function down(event: PointerEvent) {
+		if (decorating) return hold(event);
 		if (!studio.drawingMouth || draft) return;
 		canvas!.setPointerCapture(event.pointerId);
 		const at = point(event);
@@ -145,10 +150,47 @@
 	}
 
 	function move(event: PointerEvent) {
+		if (holding?.pointer === event.pointerId) return drag(event);
 		if (draft?.pointer === event.pointerId) draft = { ...draft, b: point(event) };
 	}
 
+	/** Takes hold of the sticker under the finger, if there is one. */
+	function hold(event: PointerEvent) {
+		const stickers = studio.cover?.stickers;
+		if (holding || !stickers || !box) return;
+		const at = point(event);
+		const size = { width: box.width, height: box.height };
+		const found = stickerAt(stickers, size, at);
+		if (found < 0) return;
+		canvas!.setPointerCapture(event.pointerId);
+		const { x, y } = stickers[found];
+		const off = { x: x * box.width - at.x, y: y * box.height - at.y };
+		holding = { at: found, pointer: event.pointerId, from: at, off, moved: false };
+	}
+
+	/** Moves the sticker held once the finger has moved a little, so a tap stays a tap. */
+	function drag(event: PointerEvent) {
+		if (!holding || !box) return;
+		const at = point(event);
+		if (!holding.moved && Math.hypot(at.x - holding.from.x, at.y - holding.from.y) < 6) return;
+		holding.moved = true;
+		holding.at = studio.moveSticker(holding.at, {
+			x: (at.x + holding.off.x) / box.width,
+			y: (at.y + holding.off.y) / box.height
+		});
+	}
+
+	/** Lets go of the sticker held: one that was dragged stays where it is, one that was tapped comes off. */
+	function release(event: PointerEvent, cancelled = false) {
+		if (holding?.pointer !== event.pointerId) return;
+		const { at, moved } = holding;
+		holding = undefined;
+		if (moved) studio.dropSticker();
+		else if (!cancelled) studio.removeSticker(at, t);
+	}
+
 	function up(event: PointerEvent) {
+		if (holding) return release(event);
 		if (draft?.pointer !== event.pointerId || !box) return;
 		const { a, b } = draft;
 		draft = undefined;
@@ -197,12 +239,17 @@
 			bind:this={canvas}
 			class="absolute inset-0 size-full {live ? 'invisible' : ''} {studio.drawingMouth
 				? 'cursor-crosshair touch-none'
-				: ''}"
+				: decorating
+					? 'touch-none'
+					: ''}"
 			aria-hidden="true"
 			onpointerdown={down}
 			onpointermove={move}
 			onpointerup={up}
-			onpointercancel={() => (draft = undefined)}
+			onpointercancel={(event) => {
+				draft = undefined;
+				release(event, true);
+			}}
 		></canvas>
 
 		{#if studio.shots}

@@ -197,21 +197,52 @@ export const hr: Messages = {
 			decorateDone: 'Gotovo',
 			coverColour: 'Boja korica',
 			coverPattern: 'Uzorak korica',
+			coverFrame: 'Oblik slike',
+			coverStickers: 'Naljepnice',
 			colours: {
 				red: 'Crvene',
-				blue: 'Plave',
-				green: 'Zelene',
+				orange: 'Narančaste',
 				yellow: 'Žute',
+				green: 'Zelene',
+				teal: 'Tirkizne',
+				blue: 'Plave',
 				purple: 'Ljubičaste',
-				pink: 'Ružičaste'
+				pink: 'Ružičaste',
+				gold: 'Zlatne',
+				silver: 'Srebrne'
 			},
 			patterns: {
 				plain: 'Bez uzorka',
 				dots: 'Točkice',
 				stars: 'Zvjezdice',
 				hearts: 'Srca',
-				flowers: 'Cvjetići'
+				flowers: 'Cvjetići',
+				clouds: 'Oblačići',
+				dinos: 'Dinosauri',
+				stripes: 'Pruge',
+				checks: 'Kockice'
 			},
+			frames: {
+				rect: 'Pravokutnik',
+				oval: 'Oval',
+				cloud: 'Oblak',
+				heart: 'Srce',
+				star: 'Zvijezda'
+			},
+			stickers: {
+				sun: 'Sunce',
+				star: 'Zvijezda',
+				heart: 'Srce',
+				rainbow: 'Duga',
+				flower: 'Cvijet',
+				moon: 'Mjesec',
+				crown: 'Kruna',
+				balloon: 'Balon'
+			},
+			stickerHint: 'Povuci naljepnicu kamo želiš. Dodirni je da je skineš.',
+			stickerRemoveLast: 'Skini zadnju naljepnicu',
+			stuck: 'Naljepnica je zalijepljena',
+			peeled: 'Naljepnica je skinuta',
 			retake: 'Škljocni ovu stranicu ponovno',
 			removePage: 'Obriši ovu stranicu',
 			moveEarlier: 'Pomakni ovu stranicu ranije',

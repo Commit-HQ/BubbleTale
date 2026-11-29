@@ -46,8 +46,12 @@ export type Story = {
 	height: number;
 	/** Its pages, in the order they're read. The first is the book's front cover (cover.ts). */
 	pages: Page[];
-	/** The covers' colour and pattern, as the child chose them; until then they come from the story's ID. */
-	cover?: Cover;
+	/**
+	 * The covers as the child chose them: the cloth's colour and pattern, the shape of the front cover's picture,
+	 * and the stickers on it. Until then they come from the story's ID, and a story from 0.2 has no shape or
+	 * stickers kept (coverOf).
+	 */
+	cover?: Partial<Cover>;
 };
 
 /** How many characters can talk on one page: enough for a conversation, few enough to tell apart. */
@@ -300,11 +304,13 @@ export function removeVoice(storyId: string, pageId: string, voiceId: string) {
 	}));
 }
 
-/** Gives a story's covers the colour and pattern chosen. */
+/** Gives a story's covers what was chosen: the cloth's colour and pattern, the picture's shape, and the stickers. */
 export function setCover(storyId: string, cover: Cover) {
+	const { colour, pattern, frame, stickers } = cover;
 	return changeStory(storyId, (story) => ({
 		...story,
-		cover: { colour: cover.colour, pattern: cover.pattern },
+		// Copies, since what the studio passes may be its state, which IndexedDB can't keep.
+		cover: { colour, pattern, frame, stickers: stickers.map((sticker) => ({ ...sticker })) },
 		updated: Date.now()
 	}));
 }

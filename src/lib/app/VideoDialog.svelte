@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import { coverOf, drawFront, frontBoard, type BackWords } from '#lib/studio/cover.ts';
+	import { coverOf, drawFront, frontOf, type BackWords } from '#lib/studio/cover.ts';
 	import { decode } from '#lib/studio/decode.ts';
 	import type { Quality } from '#lib/studio/settings.ts';
 	import { getImage, voiced, type Story } from '#lib/studio/stories.ts';
@@ -77,8 +77,8 @@
 				const size = { width: story.width, height: story.height };
 				canvas.width = size.width;
 				canvas.height = size.height;
-				const board = frontBoard(size, coverOf(story));
-				drawFront(canvas.getContext('2d')!, size, board, picture, undefined, 0);
+				const front = frontOf(size, coverOf(story));
+				drawFront(canvas.getContext('2d')!, size, front, picture, undefined, 0);
 			}
 			picture?.close();
 		});

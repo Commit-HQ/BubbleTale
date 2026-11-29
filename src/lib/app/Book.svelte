@@ -19,9 +19,10 @@
 		coverOf,
 		drawEndpaper,
 		drawFront,
-		frontBoard,
+		frontOf,
 		renderBacks,
-		type BackWords
+		type BackWords,
+		type Front
 	} from '#lib/studio/cover.ts';
 	import { drawTalking, opening, type Mouth } from '#lib/studio/mouth.ts';
 	import { decodeVoice, soundContext, speak, wake, type Speaking } from '#lib/studio/sound.ts';
@@ -48,13 +49,13 @@
 	}: { story: Story; t: Messages['app']['book']; back: BackWords; onclose: () => void } = $props();
 
 	/** A page that talks: its picture, the canvas it's drawn on with the mouth of the voice heard, and that
-	 * canvas as the book's texture. The front cover's is drawn on its board. */
+	 * canvas as the book's texture. The front cover's is drawn on its board, under its stickers. */
 	type Talking = {
 		picture: ImageBitmap;
 		canvas: HTMLCanvasElement;
 		context: CanvasRenderingContext2D;
 		texture: CanvasTexture;
-		board?: CanvasImageSource;
+		front?: Front;
 	};
 
 	let dialog: HTMLDialogElement;
@@ -136,7 +137,7 @@
 	function paint(page: Talking, mouth: Mouth | undefined, open: number) {
 		const { canvas, context } = page;
 		const area = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-		if (page.board) drawFront(context, area, page.board, page.picture, mouth, open);
+		if (page.front) drawFront(context, area, page.front, page.picture, mouth, open);
 		else drawTalking(context, page.picture, area, mouth, open);
 		page.texture.needsUpdate = true;
 		redraw();
@@ -362,7 +363,7 @@
 					canvas.height = size.height;
 					return canvas;
 				};
-				const board = frontBoard(size, cover);
+				const front = frontOf(size, cover);
 				const [[single, spread]] = await Promise.all([
 					renderBacks(story, back, size, ['left', 'right'], images),
 					...story.pages.map(async ({ picture, voices: said }, index) => {
@@ -374,7 +375,7 @@
 						const context = canvas.getContext('2d')!;
 						if (!talks) {
 							// The front cover, which doesn't talk, is drawn once.
-							drawFront(context, size, board, bitmap, undefined, 0);
+							drawFront(context, size, front, bitmap, undefined, 0);
 							bitmap.close();
 							drawn.front = canvas;
 							return;
@@ -386,7 +387,7 @@
 							canvas,
 							context,
 							texture,
-							board: index === 0 ? board : undefined
+							front: index === 0 ? front : undefined
 						};
 						talking.set(index, page);
 						paint(page, undefined, 0);

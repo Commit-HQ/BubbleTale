@@ -22,6 +22,7 @@ import {
 	QUALITY_VERY_HIGH,
 	WebMOutputFormat
 } from 'mediabunny';
+import type { Front } from './cover.ts';
 import { decode } from './decode.ts';
 import { drawShown, drawTurning, turned } from './frames.ts';
 import type { Mouth } from './mouth.ts';
@@ -46,7 +47,7 @@ export type VideoJob = {
 	/** The pages' voices laid along the story (voice.ts), and how many samples make a second. */
 	voice?: { samples: Float32Array; rate: number };
 	/** The front cover without its picture, and the back cover, at the video's size. */
-	front: ImageBitmap;
+	front: Front<ImageBitmap>;
 	back: ImageBitmap;
 };
 export type VideoReply =
@@ -155,7 +156,8 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			upcoming = read(pages[index + 2]);
 			if (page.kind !== 'back') reply({ type: 'progress', done: index + 1 });
 		}
-		front.close();
+		front.board.close();
+		front.stickers?.close();
 		back.close();
 		await output.finalize();
 		const buffer = output.target.buffer!;

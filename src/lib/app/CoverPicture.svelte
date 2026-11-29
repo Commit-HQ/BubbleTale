@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { coverOf, drawFront, frontBoard } from '#lib/studio/cover.ts';
+	import { coverOf, drawFront, frontOf } from '#lib/studio/cover.ts';
 	import type { Story } from '#lib/studio/stories.ts';
 
 	// A story's front cover, as its book has it: the first page's picture on the board in its colour and
-	// pattern (cover.ts). The board shows at once, and the picture on it once it has loaded.
+	// pattern, cut to its shape, with its stickers (cover.ts). The board shows at once, and the picture on it once
+	// it has loaded.
 	let {
 		story,
 		src,
@@ -26,15 +27,16 @@
 		const context = target?.getContext('2d');
 		if (!context) return;
 		const area = { width, height };
-		const board = frontBoard(area, cover);
-		context.drawImage(board, 0, 0);
+		const front = frontOf(area, cover);
+		context.drawImage(front.board, 0, 0);
+		if (front.stickers) context.drawImage(front.stickers, 0, 0);
 		if (!src) return;
 		let gone = false;
 		const image = new Image();
 		image.src = src;
 		image
 			.decode()
-			.then(() => !gone && drawFront(context, area, board, image, undefined, 0))
+			.then(() => !gone && drawFront(context, area, front, image, undefined, 0))
 			.catch(() => {});
 		return () => (gone = true);
 	});

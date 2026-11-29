@@ -23,7 +23,8 @@
 
 	// The studio, where a story is made page by page: the camera takes a page's picture, the yellow button held
 	// down tells it, and a line across a mouth makes the picture talk. The first page is the book's front cover,
-	// told with the story's name and decorated with a colour and a pattern. Several characters can talk on a page,
+	// told with the story's name and decorated with a colour, a pattern, a shape for its picture, and stickers.
+	// Several characters can talk on a page,
 	// one after another, each with its own voice and mouth. A tablet held landscape has the big
 	// buttons down the side, a phone held upright under the page, where thumbs reach. The story in the address
 	// opens at its last page; without one, the first picture starts a new story, which the address then names,
@@ -229,6 +230,8 @@
 					cover={studio.cover}
 					t={t.studio}
 					onchange={(change) => studio.setCover(change)}
+					onsticker={(kind) => studio.addSticker(kind, t.studio)}
+					onpeel={() => studio.removeSticker((studio.cover?.stickers.length ?? 0) - 1, t.studio)}
 					ondone={() => (studio.decorating = false)}
 				/>
 			{:else if !live && studio.drawingMouth}

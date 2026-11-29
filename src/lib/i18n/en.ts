@@ -194,26 +194,60 @@ export const en = {
 			removeVoiceCopy: 'What it said, and its mouth, go with it. The page’s other voices stay.',
 			removeVoiceConfirm: 'Delete',
 			keepVoice: 'Keep it',
-			/** The front cover's colour and pattern, which the child picks: nothing is drawn on the screen. */
+			/**
+			 * The front cover's colour, pattern, picture's shape, and stickers, which the child picks: nothing is
+			 * drawn on the screen.
+			 */
 			decorate: 'Decorate the cover',
 			decorateDone: 'Done',
 			coverColour: 'Cover colour',
 			coverPattern: 'Cover pattern',
+			coverFrame: 'Picture shape',
+			coverStickers: 'Stickers',
 			colours: {
 				red: 'Red',
-				blue: 'Blue',
-				green: 'Green',
+				orange: 'Orange',
 				yellow: 'Yellow',
+				green: 'Green',
+				teal: 'Teal',
+				blue: 'Blue',
 				purple: 'Purple',
-				pink: 'Pink'
+				pink: 'Pink',
+				gold: 'Gold',
+				silver: 'Silver'
 			},
 			patterns: {
 				plain: 'Plain',
 				dots: 'Dots',
 				stars: 'Stars',
 				hearts: 'Hearts',
-				flowers: 'Flowers'
+				flowers: 'Flowers',
+				clouds: 'Clouds',
+				dinos: 'Dinosaurs',
+				stripes: 'Stripes',
+				checks: 'Checks'
 			},
+			frames: {
+				rect: 'Rectangle',
+				oval: 'Oval',
+				cloud: 'Cloud',
+				heart: 'Heart',
+				star: 'Star'
+			},
+			stickers: {
+				sun: 'Sun',
+				star: 'Star',
+				heart: 'Heart',
+				rainbow: 'Rainbow',
+				flower: 'Flower',
+				moon: 'Moon',
+				crown: 'Crown',
+				balloon: 'Balloon'
+			},
+			stickerHint: 'Drag a sticker where you like. Tap it to peel it off.',
+			stickerRemoveLast: 'Peel off the last sticker',
+			stuck: 'The sticker is on the cover',
+			peeled: 'The sticker is off',
 			retake: 'Snap this page again',
 			removePage: 'Delete this page',
 			moveEarlier: 'Move this page earlier',

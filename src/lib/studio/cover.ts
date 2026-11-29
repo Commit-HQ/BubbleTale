@@ -1,8 +1,9 @@
 // A story's book has hard covers. The first page is the front cover: its picture pasted on a cloth-bound board,
-// in a colour and a pattern the child picks, like the cover of a picture book on a shelf. The back cover makes
-// itself from the story: a mosaic of all its pictures, with "The end" over it, large. Inside the
-// covers of a book that opens on two pages are endpapers in the cover's colours. Nothing is drawn by hand on
-// the screen: the colour and the pattern are chosen, as a book's cloth is.
+// cut in a shape, in a colour and a pattern the child picks, with stickers on it, like the cover of a picture book
+// on a shelf. The back cover makes itself from the story: a mosaic of all its pictures, with "The end" over it,
+// large. Inside the covers of a book that opens on two pages are endpapers in the cover's colours. Nothing is
+// drawn by hand on the screen: the colour, the pattern, the picture's shape, and the stickers are chosen, as a
+// book's cloth is.
 //
 // The drawing works on the page and in a worker. What needs the page's fonts, the back cover's words, is drawn
 // on the page (renderBacks), and a worker gets it as a picture.
@@ -10,28 +11,97 @@
 import { decode } from './decode.ts';
 import { coverCrop, type Rect, type Size } from './geometry.ts';
 import { drawTalking, type Mouth } from './mouth.ts';
+import {
+	drawStickers,
+	heartPath,
+	heartShape,
+	starPath,
+	stickersIn,
+	type Sticker
+} from './stickers.ts';
 import { getImage, type Page, type Story } from './stories.ts';
 
-export const coverColours = ['red', 'blue', 'green', 'yellow', 'purple', 'pink'] as const;
+export const coverColours = [
+	'red',
+	'orange',
+	'yellow',
+	'green',
+	'teal',
+	'blue',
+	'purple',
+	'pink',
+	'gold',
+	'silver'
+] as const;
 export type CoverColour = (typeof coverColours)[number];
 
-export const coverPatterns = ['plain', 'dots', 'stars', 'hearts', 'flowers'] as const;
+/**
+ * The colours a story's covers have until one is chosen: the six there were at first, in the order they were
+ * in, so a story that was never decorated keeps the colour it always had.
+ */
+const firstColours: readonly CoverColour[] = ['red', 'blue', 'green', 'yellow', 'purple', 'pink'];
+
+export const coverPatterns = [
+	'plain',
+	'dots',
+	'stars',
+	'hearts',
+	'flowers',
+	'clouds',
+	'dinos',
+	'stripes',
+	'checks'
+] as const;
 export type CoverPattern = (typeof coverPatterns)[number];
 
-/** How a story's covers look. */
-export type Cover = { colour: CoverColour; pattern: CoverPattern };
+/** The shapes the front cover's picture can be cut to. */
+export const coverFrames = ['rect', 'oval', 'cloud', 'heart', 'star'] as const;
+export type CoverFrame = (typeof coverFrames)[number];
+
+/** How a story's covers look: the cloth, the shape of the front cover's picture, and the stickers on it. */
+export type Cover = {
+	colour: CoverColour;
+	pattern: CoverPattern;
+	frame: CoverFrame;
+	stickers: Sticker[];
+};
 
 /** Each colour of cloth: the board, its shade at the edges, the pattern printed on it, the words on the back
- * cover, and the endpapers' paper. */
-export type Cloth = { board: string; dark: string; light: string; ink: string; paper: string };
+ * cover, and the endpapers' paper. A gold or silver cloth shines like foil. */
+export type Cloth = {
+	board: string;
+	dark: string;
+	light: string;
+	ink: string;
+	paper: string;
+	sheen?: boolean;
+};
 
 export const cloths: Record<CoverColour, Cloth> = {
 	red: { board: '#df4a40', dark: '#9c2822', light: '#ffc0b6', ink: '#ffffff', paper: '#fdebe7' },
-	blue: { board: '#2f7bd6', dark: '#173f80', light: '#b3dcff', ink: '#ffffff', paper: '#e7f1fc' },
-	green: { board: '#2a9a64', dark: '#155c3a', light: '#b0eecd', ink: '#ffffff', paper: '#e5f5ec' },
+	orange: { board: '#ee7a2b', dark: '#a3460c', light: '#ffd4b3', ink: '#ffffff', paper: '#fdeee3' },
 	yellow: { board: '#f3b52c', dark: '#a36d06', light: '#fff4c4', ink: '#3b2900', paper: '#fdf4da' },
+	green: { board: '#2a9a64', dark: '#155c3a', light: '#b0eecd', ink: '#ffffff', paper: '#e5f5ec' },
+	teal: { board: '#169e9c', dark: '#0a5d5c', light: '#b3f0ea', ink: '#ffffff', paper: '#e2f5f3' },
+	blue: { board: '#2f7bd6', dark: '#173f80', light: '#b3dcff', ink: '#ffffff', paper: '#e7f1fc' },
 	purple: { board: '#7657de', dark: '#3f2a94', light: '#d6cbff', ink: '#ffffff', paper: '#efebfd' },
-	pink: { board: '#e9599a', dark: '#a12a62', light: '#ffcce3', ink: '#ffffff', paper: '#fce9f2' }
+	pink: { board: '#e9599a', dark: '#a12a62', light: '#ffcce3', ink: '#ffffff', paper: '#fce9f2' },
+	gold: {
+		board: '#cf9a1e',
+		dark: '#7d5503',
+		light: '#ffeaa3',
+		ink: '#3b2900',
+		paper: '#fbf2d6',
+		sheen: true
+	},
+	silver: {
+		board: '#a3adb9',
+		dark: '#56616e',
+		light: '#f4f7fa',
+		ink: '#1f2a36',
+		paper: '#eef1f4',
+		sheen: true
+	}
 };
 
 /** The back cover's words: "The end", the day the story was started, and the app's name, as a publisher's. */
@@ -69,17 +139,19 @@ function random(seed: number) {
 /**
  * A story's covers: as the child chose, or, until then, a plain board in a colour that comes from the story
  * itself, so stories on the shelf aren't all one colour, and a story from before covers had colours gets one.
+ * A cover from before pictures had shapes and stickers has its picture square-cornered and no stickers, and
+ * anything not understood is left as it is until it's chosen.
  */
 export function coverOf(story: Pick<Story, 'id' | 'cover'>): Cover {
-	const kept = story.cover;
-	if (
-		kept &&
-		(coverColours as readonly string[]).includes(kept.colour) &&
-		(coverPatterns as readonly string[]).includes(kept.pattern)
-	) {
-		return { colour: kept.colour, pattern: kept.pattern };
-	}
-	return { colour: coverColours[hash(story.id) % coverColours.length], pattern: 'plain' };
+	const kept: Partial<Record<keyof Cover, unknown>> = story.cover ?? {};
+	const one = <T>(options: readonly T[], value: unknown) =>
+		options.includes(value as T) ? (value as T) : undefined;
+	return {
+		colour: one(coverColours, kept.colour) ?? firstColours[hash(story.id) % firstColours.length],
+		pattern: one(coverPatterns, kept.pattern) ?? 'plain',
+		frame: one(coverFrames, kept.frame) ?? 'rect',
+		stickers: stickersIn(kept.stickers)
+	};
 }
 
 /**
@@ -88,6 +160,44 @@ export function coverOf(story: Pick<Story, 'id' | 'cover'>): Cover {
  */
 export function pictureBox({ width, height }: Size): Rect {
 	return { x: width * 0.15, y: height * 0.1, width: width * 0.76, height: height * 0.76 };
+}
+
+/**
+ * The shape the front cover's picture is cut to, in `box`, where the picture is: the whole box, an oval in it, a
+ * cloud as puffy as the box is wide and tall, or a heart or a star, which keep their own shape and stand in the
+ * middle of the box. The picture keeps its place and size in every shape, so a mouth drawn on it stays where it
+ * was; a shape shows less of it.
+ */
+export function framePath(path: CanvasPath, box: Rect, frame: CoverFrame) {
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	if (frame === 'oval') {
+		path.moveTo(x + box.width / 2, y);
+		path.ellipse(x, y, box.width / 2, box.height / 2, 0, 0, Math.PI * 2);
+	} else if (frame === 'cloud') {
+		// Puffs round an oval, each a circle, as many as go round it close together.
+		const puff = Math.min(box.width, box.height) * 0.13;
+		const rx = box.width / 2 - puff;
+		const ry = box.height / 2 - puff;
+		path.moveTo(x + rx, y);
+		path.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+		const around = Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
+		const puffs = Math.max(8, Math.round(around / (puff * 1.45)));
+		for (let at = 0; at < puffs; at++) {
+			const angle = (at / puffs) * Math.PI * 2;
+			const px = x + Math.cos(angle) * rx;
+			const py = y + Math.sin(angle) * ry;
+			path.moveTo(px + puff, py);
+			path.arc(px, py, puff, 0, Math.PI * 2);
+		}
+	} else if (frame === 'heart') {
+		heartPath(path, x, y, Math.min(box.width, box.height / heartShape));
+	} else if (frame === 'star') {
+		// A star's points reach a circle round it, and it's 1.9 of that circle's radius wide and 1.81 tall.
+		const outer = Math.min(box.width / 1.902, box.height / 1.809);
+		const top = y - (outer * 1.809) / 2;
+		starPath(path, x, top + outer, outer, outer * 0.5, outer * 0.12);
+	} else path.rect(box.x, box.y, box.width, box.height);
 }
 
 /** One of a pattern's shapes, `size` across, at `x`, `y`, turned by `turn` radians. */
@@ -125,6 +235,18 @@ function motif(
 			context.moveTo(px + r * 0.38, py);
 			context.arc(px, py, r * 0.38, 0, Math.PI * 2);
 		}
+	} else if (pattern === 'clouds') {
+		for (const [px, py, pr] of [
+			[-r * 0.45, r * 0.12, r * 0.36],
+			[r * 0.05, -r * 0.12, r * 0.48],
+			[r * 0.5, r * 0.14, r * 0.34]
+		]) {
+			context.moveTo(px + pr, py);
+			context.arc(px, py, pr, 0, Math.PI * 2);
+		}
+		context.rect(-r * 0.45, r * 0.12, r * 0.95, r * 0.36);
+	} else if (pattern === 'dinos') {
+		dino(context, r);
 	}
 	context.fill();
 	if (pattern === 'flowers') {
@@ -135,6 +257,32 @@ function motif(
 		context.fill();
 	}
 	context.restore();
+}
+
+/**
+ * A chubby dinosaur with a long neck, about `r` from its middle to its tail's tip, walking to the right: a round
+ * body, a thick neck up to its head, two stubby legs, and the tail. Its parts all go round the same way, so they
+ * fill as one shape.
+ */
+function dino(path: CanvasPath, r: number) {
+	path.moveTo(r * 0.5, r * 0.12);
+	path.ellipse(-r * 0.06, r * 0.12, r * 0.56, r * 0.4, 0, 0, Math.PI * 2);
+	// The neck, and the head on it.
+	path.moveTo(r * 0.1, -r * 0.1);
+	path.quadraticCurveTo(r * 0.36, -r * 0.3, r * 0.38, -r * 0.66);
+	path.lineTo(r * 0.72, -r * 0.6);
+	path.quadraticCurveTo(r * 0.56, -r * 0.22, r * 0.48, r * 0.1);
+	path.closePath();
+	path.moveTo(r * 0.86, -r * 0.68);
+	path.ellipse(r * 0.6, -r * 0.68, r * 0.26, r * 0.2, -0.15, 0, Math.PI * 2);
+	// The tail.
+	path.moveTo(-r * 0.46, -r * 0.12);
+	path.lineTo(-r * 0.46, r * 0.36);
+	path.quadraticCurveTo(-r * 0.8, r * 0.36, -r * 1.04, r * 0.14);
+	path.quadraticCurveTo(-r * 0.74, r * 0.0, -r * 0.46, -r * 0.12);
+	// The legs.
+	path.rect(-r * 0.4, r * 0.3, r * 0.22, r * 0.34);
+	path.rect(r * 0.14, r * 0.3, r * 0.22, r * 0.34);
 }
 
 /**
@@ -157,8 +305,22 @@ export function drawPattern(
 	const shapes = layer.getContext('2d') as Context | null;
 	if (!shapes) return;
 	shapes.fillStyle = colour;
+	if (pattern === 'stripes') {
+		// Wide stripes, slanting up to the right, as on a deckchair's cloth.
+		const reach = Math.hypot(width, height) / 2 + step;
+		shapes.translate(width / 2, height / 2);
+		shapes.rotate(Math.PI / 4);
+		for (let x = -reach; x < reach; x += step * 0.8)
+			shapes.fillRect(x, -reach, step * 0.36, reach * 2);
+	} else if (pattern === 'checks') {
+		// Gingham: bands across and down, darker where they cross.
+		shapes.globalAlpha = 0.55;
+		for (let y = 0; y < height; y += step) shapes.fillRect(0, y, width, step / 2);
+		for (let x = 0; x < width; x += step) shapes.fillRect(x, 0, step / 2, height);
+	}
 	const rowStep = step * 0.866;
-	for (let row = 0, y = -rowStep / 2; y < height + step; row++, y += rowStep) {
+	const motifs = pattern !== 'stripes' && pattern !== 'checks';
+	for (let row = 0, y = -rowStep / 2; motifs && y < height + step; row++, y += rowStep) {
 		const offset = row % 2 ? step / 2 : 0;
 		for (let x = -step + offset; x < width + step; x += step) {
 			const turn = (next() - 0.5) * 0.7;
@@ -176,7 +338,12 @@ export function drawPattern(
  * A cloth-bound board: its colour and pattern, the weave of the cloth, the groove of the hinge by the spine,
  * the board's edges in shade, and the light of the room falling on it, its spine on the side given.
  */
-export function drawBoard(context: Context, size: Size, cover: Cover, spine: Spine) {
+export function drawBoard(
+	context: Context,
+	size: Size,
+	cover: Pick<Cover, 'colour' | 'pattern'>,
+	spine: Spine
+) {
 	const { width, height } = size;
 	const cloth = cloths[cover.colour];
 	const short = Math.min(width, height);
@@ -193,6 +360,20 @@ export function drawBoard(context: Context, size: Size, cover: Cover, spine: Spi
 	context.fillStyle = '#fff';
 	for (let x = 0; x < width; x += thread * 2) context.fillRect(x, 0, thread / 2, height);
 	context.globalAlpha = 1;
+
+	if (cloth.sheen) {
+		// Foil: bands of light across a gold or silver cloth, where it catches the lamp.
+		const shine = context.createLinearGradient(0, 0, width, height);
+		shine.addColorStop(0, 'rgb(255 255 255 / 0.05)');
+		shine.addColorStop(0.24, 'rgb(255 255 255 / 0.42)');
+		shine.addColorStop(0.34, 'rgb(255 255 255 / 0)');
+		shine.addColorStop(0.58, 'rgb(0 0 0 / 0.06)');
+		shine.addColorStop(0.7, 'rgb(255 255 255 / 0.3)');
+		shine.addColorStop(0.8, 'rgb(255 255 255 / 0)');
+		shine.addColorStop(1, 'rgb(0 0 0 / 0.08)');
+		context.fillStyle = shine;
+		context.fillRect(0, 0, width, height);
+	}
 
 	// The hinge: the strip by the spine in a little shade, and the groove where the board bends.
 	const left = spine === 'left';
@@ -237,8 +418,15 @@ export function drawBoard(context: Context, size: Size, cover: Cover, spine: Spi
 	context.restore();
 }
 
-/** The front cover without its picture: the board, and the white edge of the paper the picture is on. */
-export function drawFrontBoard(context: Context, size: Size, cover: Cover) {
+/**
+ * The front cover without its picture: the board, and the white edge of the paper the picture is on, cut a
+ * little larger than the picture's shape.
+ */
+export function drawFrontBoard(
+	context: Context,
+	size: Size,
+	cover: Pick<Cover, 'colour' | 'pattern' | 'frame'>
+) {
 	drawBoard(context, size, cover, 'left');
 	const box = pictureBox(size);
 	const margin = Math.min(size.width, size.height) * 0.02;
@@ -247,30 +435,47 @@ export function drawFrontBoard(context: Context, size: Size, cover: Cover) {
 	context.shadowBlur = margin * 2;
 	context.shadowOffsetY = margin * 0.6;
 	context.fillStyle = '#fffdf7';
-	context.fillRect(box.x - margin, box.y - margin, box.width + margin * 2, box.height + margin * 2);
+	context.strokeStyle = '#fffdf7';
+	context.lineWidth = margin * 2;
+	context.lineJoin = cover.frame === 'rect' ? 'miter' : 'round';
+	context.beginPath();
+	framePath(context, box, cover.frame);
+	context.fill();
+	context.stroke();
 	context.restore();
 }
 
 /**
- * The front cover: `board`, a front cover without its picture (drawFrontBoard), then the picture on it, its
- * mouth open `open`. The mouth's jaw stays on the picture.
+ * A front cover drawn without its picture, at a size: the board under the picture (drawFrontBoard), the stickers
+ * over it, if it has any, on a layer the picture's size, and the shape the picture is cut to.
+ */
+export type Front<Picture = CanvasImageSource> = {
+	board: Picture;
+	stickers: Picture | undefined;
+	frame: CoverFrame;
+};
+
+/**
+ * The front cover: `front`, a front cover without its picture (frontOf), with the picture on it, cut to its
+ * shape, its mouth open `open`, and the stickers over it. The mouth's jaw stays on the picture.
  */
 export function drawFront(
 	context: Context,
 	size: Size,
-	board: CanvasImageSource,
+	front: Front,
 	picture: CanvasImageSource,
 	mouth: Mouth | undefined,
 	open: number
 ) {
-	context.drawImage(board, 0, 0, size.width, size.height);
+	context.drawImage(front.board, 0, 0, size.width, size.height);
 	const box = pictureBox(size);
 	context.save();
 	context.beginPath();
-	context.rect(box.x, box.y, box.width, box.height);
+	framePath(context, box, front.frame);
 	context.clip();
 	drawTalking(context, picture, box, mouth, open);
 	context.restore();
+	if (front.stickers) context.drawImage(front.stickers, 0, 0, size.width, size.height);
 }
 
 /** The paper inside the covers: the cover's colours, light, with its pattern faintly printed. */
@@ -475,24 +680,47 @@ export function makeCanvas({ width, height }: Size): OffscreenCanvas | HTMLCanva
 	return canvas;
 }
 
-const boards = new Map<string, OffscreenCanvas | HTMLCanvasElement>();
+type Canvas = OffscreenCanvas | HTMLCanvasElement;
+const boards = new Map<string, Canvas>();
+const layers = new Map<string, Canvas>();
+
+/** What `make` draws for `key`, kept with the last few, so drawing the same again costs nothing. */
+function kept(
+	cache: Map<string, Canvas>,
+	key: string,
+	size: Size,
+	make: (context: Context) => void
+) {
+	let canvas = cache.get(key);
+	if (!canvas) {
+		canvas = makeCanvas(size);
+		make(canvas.getContext('2d') as Context);
+		if (cache.size >= 6) cache.delete(cache.keys().next().value!);
+		cache.set(key, canvas);
+	}
+	return canvas;
+}
 
 /**
- * A front cover without its picture, at `size`, kept for the next time it's asked for, since the studio draws
- * the cover every frame while it talks.
+ * A front cover without its picture, at `size` (Front), kept for the next time it's asked for, since the studio
+ * draws the cover every frame while it talks, and again for each move of a sticker that's dragged.
  */
-export function frontBoard(size: Size, cover: Cover) {
+export function frontOf(size: Size, cover: Cover): Front<Canvas> {
 	const width = Math.round(size.width);
 	const height = Math.round(size.height);
-	const key = `${width}x${height} ${cover.colour} ${cover.pattern}`;
-	let board = boards.get(key);
-	if (!board) {
-		board = makeCanvas({ width, height });
-		drawFrontBoard(board.getContext('2d') as Context, { width, height }, cover);
-		if (boards.size >= 6) boards.delete(boards.keys().next().value!);
-		boards.set(key, board);
-	}
-	return board;
+	const area = { width, height };
+	const board = kept(
+		boards,
+		`${width}x${height} ${cover.colour} ${cover.pattern} ${cover.frame}`,
+		area,
+		(context) => drawFrontBoard(context, area, cover)
+	);
+	const stickers = cover.stickers.length
+		? kept(layers, `${width}x${height} ${JSON.stringify(cover.stickers)}`, area, (context) =>
+				drawStickers(context, area, cover.stickers)
+			)
+		: undefined;
+	return { board, stickers, frame: cover.frame };
 }
 
 /**

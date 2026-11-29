@@ -1,5 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cover } from './cover.ts';
 import type * as Stories from './stories.ts';
 
 let stories: typeof Stories;
@@ -27,12 +28,18 @@ const page = (id: string) => ({ id, picture: `${id}-picture` });
 const ids = (saved: Stories.Story | undefined) => saved?.pages.map(({ id }) => id);
 
 describe('a story', () => {
-	it('keeps the colour and pattern chosen for its covers', async () => {
+	it('keeps what was chosen for its covers: the cloth, the picture’s shape, and the stickers', async () => {
 		await stories.createStory(story('a'));
 		await stories.addPage('a', page('one'), jpeg('1'));
-		const saved = await stories.setCover('a', { colour: 'pink', pattern: 'hearts' });
-		expect(saved?.cover).toEqual({ colour: 'pink', pattern: 'hearts' });
-		expect((await stories.getStory('a'))?.cover).toEqual({ colour: 'pink', pattern: 'hearts' });
+		const cover: Cover = {
+			colour: 'pink',
+			pattern: 'hearts',
+			frame: 'cloud',
+			stickers: [{ kind: 'sun', x: 0.2, y: 0.8, turn: 0.1 }]
+		};
+		const saved = await stories.setCover('a', cover);
+		expect(saved?.cover).toEqual(cover);
+		expect((await stories.getStory('a'))?.cover).toEqual(cover);
 		expect(ids(saved)).toEqual(['one']);
 	});
 

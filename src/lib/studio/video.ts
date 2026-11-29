@@ -5,7 +5,7 @@
 // voices, records the story as it plays on a canvas instead, with MediaRecorder, which takes as long as the
 // story. Browser-only.
 
-import { coverOf, frontBoard, makeCanvas, renderBacks, type BackWords } from './cover.ts';
+import { coverOf, frontOf, makeCanvas, renderBacks, type BackWords } from './cover.ts';
 import { decode } from './decode.ts';
 import { drawShown, drawTurning, turned, type Covers } from './frames.ts';
 import { envelope, loudnessAt, opening } from './mouth.ts';
@@ -49,7 +49,7 @@ export async function makeVideo(story: Story, making: Making): Promise<Video> {
 		prepare(story),
 		renderBacks(story, making.back, size, ['right'])
 	]);
-	const covers = { front: frontBoard(size, coverOf(story)), back };
+	const covers = { front: frontOf(size, coverOf(story)), back };
 	making.signal.throwIfAborted();
 	const encoded = await encode(story, pages, covers, making);
 	return encoded ?? record(story, pages, covers, making);
@@ -107,10 +107,12 @@ async function encode(
 	{ progress, signal, quality }: Making
 ) {
 	if (typeof Worker !== 'function' || typeof createImageBitmap !== 'function') return undefined;
-	const [front, back] = await Promise.all([
-		createImageBitmap(covers.front),
+	const [board, stickers, back] = await Promise.all([
+		createImageBitmap(covers.front.board),
+		covers.front.stickers && createImageBitmap(covers.front.stickers),
 		createImageBitmap(covers.back)
 	]);
+	const front = { board, stickers, frame: covers.front.frame };
 	const samples = layVoices(
 		pages.flatMap(({ samples, start, voices }) =>
 			samples.flatMap((heard, index) =>
@@ -168,7 +170,7 @@ async function encode(
 		const levels = job.pages.flatMap(({ who, open }) =>
 			who && open ? [who.buffer, open.buffer] : []
 		);
-		const pictures = [front, back];
+		const pictures = stickers ? [board, stickers, back] : [board, back];
 		worker.postMessage(
 			job,
 			samples ? [samples.buffer, ...levels, ...pictures] : [...levels, ...pictures]

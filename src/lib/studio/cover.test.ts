@@ -1,13 +1,34 @@
 import { expect, it } from 'vitest';
 import { backLayout, backPages, coverColours, coverOf, hash, mosaic, pictureBox } from './cover.ts';
+import {
+	addSticker,
+	mostStickers,
+	moveSticker,
+	stickerAt,
+	stickerSize,
+	stickerSpots,
+	type Sticker
+} from './stickers.ts';
 
 it('keeps the cover a child chose, and gives a story without one a colour of its own', () => {
 	expect(coverOf({ id: 'a', cover: { colour: 'green', pattern: 'stars' } })).toEqual({
 		colour: 'green',
-		pattern: 'stars'
+		pattern: 'stars',
+		frame: 'rect',
+		stickers: []
 	});
+	const chosen = {
+		colour: 'gold',
+		pattern: 'dinos',
+		frame: 'heart',
+		stickers: [{ kind: 'crown', x: 0.5, y: 0.2, turn: -0.2 }]
+	} as const;
+	expect(coverOf({ id: 'a', cover: { ...chosen, stickers: [...chosen.stickers] } })).toEqual(
+		chosen
+	);
 	const plain = coverOf({ id: 'story-from-before-covers' });
 	expect(plain.pattern).toBe('plain');
+	expect(plain.frame).toBe('rect');
 	expect(coverColours).toContain(plain.colour);
 	expect(coverOf({ id: 'story-from-before-covers' })).toEqual(plain);
 	// Stories on the shelf aren't all one colour.
@@ -15,9 +36,77 @@ it('keeps the cover a child chose, and gives a story without one a colour of its
 	expect(colours.size).toBeGreaterThan(3);
 });
 
+it('keeps the colour an undecorated story always had, now that there are more to choose', () => {
+	const first = ['red', 'blue', 'green', 'yellow', 'purple', 'pink'];
+	for (let at = 0; at < 40; at++) {
+		const id = `story${at}`;
+		expect(coverOf({ id }).colour).toBe(first[hash(id) % first.length]);
+	}
+});
+
 it('takes a cover it doesn’t know for one it does', () => {
-	const odd = { id: 'a', cover: { colour: 'gold', pattern: 'stripes' } } as never;
+	const odd = {
+		id: 'a',
+		cover: { colour: 'plaid', pattern: 'zigzags', frame: 'hexagon', stickers: 'many' }
+	} as never;
 	expect(coverOf(odd)).toEqual(coverOf({ id: 'a' }));
+	// A sticker it doesn't know is left out, and one off the cover is put back on it.
+	const stickers = [
+		{ kind: 'sun', x: 1.4, y: -1, turn: 9 },
+		{ kind: 'unicorn', x: 0.5, y: 0.5, turn: 0 },
+		{ kind: 'moon', x: 'left' }
+	];
+	expect(coverOf({ id: 'a', cover: { stickers } } as never).stickers).toEqual([
+		{ kind: 'sun', x: 1, y: 0, turn: Math.PI },
+		{ kind: 'moon', x: 0.5, y: 0.5, turn: 0 }
+	]);
+	const many = Array.from({ length: 12 }, (_, at) => ({
+		kind: 'star',
+		x: at / 12,
+		y: 0.5,
+		turn: 0
+	}));
+	const kept = coverOf({ id: 'a', cover: { stickers: many } } as never).stickers;
+	expect(kept).toHaveLength(mostStickers);
+	expect(kept.at(-1)?.x).toBe(11 / 12);
+});
+
+it('sticks a sticker by the picture’s edge, where there isn’t one yet', () => {
+	let stickers: Sticker[] = [];
+	for (let at = 0; at < stickerSpots.length; at++) {
+		stickers = addSticker(stickers, 'heart', 0.1);
+		const { x, y } = stickers[at];
+		expect({ x, y }).toEqual(stickerSpots[at]);
+	}
+	expect(new Set(stickers.map(({ x, y }) => `${x} ${y}`)).size).toBe(stickerSpots.length);
+	// Moved away, a sticker leaves its spot for the next one.
+	stickers = moveSticker(addSticker([], 'sun', 0), 0, { x: 0.5, y: 0.5 });
+	expect(addSticker(stickers, 'moon', 0)[1]).toMatchObject(stickerSpots[0]);
+	// A full cover lets the first sticker go for the new one.
+	const full = Array.from({ length: mostStickers }, (_, at) =>
+		addSticker([], 'star', at / 10)
+	).flat();
+	const more = addSticker(full, 'balloon', 0);
+	expect(more).toHaveLength(mostStickers);
+	expect(more[0]).toBe(full[1]);
+	expect(more.at(-1)?.kind).toBe('balloon');
+});
+
+it('finds the sticker under a finger, the top one first, and moves it on top, staying on the cover', () => {
+	const size = { width: 1000, height: 500 };
+	const stickers: Sticker[] = [
+		{ kind: 'sun', x: 0.5, y: 0.5, turn: 0 },
+		{ kind: 'star', x: 0.52, y: 0.5, turn: 0 },
+		{ kind: 'heart', x: 0.1, y: 0.1, turn: 0 }
+	];
+	expect(stickerSize(size)).toBe(110);
+	expect(stickerAt(stickers, size, { x: 505, y: 250 })).toBe(1);
+	expect(stickerAt(stickers, size, { x: 460, y: 250 })).toBe(0);
+	expect(stickerAt(stickers, size, { x: 100, y: 100 })).toBe(2);
+	expect(stickerAt(stickers, size, { x: 900, y: 450 })).toBe(-1);
+	const moved = moveSticker(stickers, 0, { x: 1.3, y: 0.2 });
+	expect(moved.map(({ kind }) => kind)).toEqual(['star', 'heart', 'sun']);
+	expect(moved[2]).toMatchObject({ x: 1, y: 0.2 });
 });
 
 it('pastes the front cover’s picture in the story’s shape, off the hinge', () => {

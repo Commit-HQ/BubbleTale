@@ -5,15 +5,15 @@
 // can't draw a page in perspective, so the turning page is drawn in narrow strips from the spine, each where
 // the bent page has it, larger the nearer it comes.
 
-import { drawFront } from './cover.ts';
+import { drawFront, type Front } from './cover.ts';
 import type { Size } from './geometry.ts';
 import { drawTalking } from './mouth.ts';
 import type { VideoPage } from './video.worker.ts';
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
-/** The covers at the video's size: the front without its picture, and the back. */
-export type Covers = { front: CanvasImageSource; back: CanvasImageSource };
+/** The covers at the video's size: the front without its picture (cover.ts), and the back. */
+export type Covers = { front: Front; back: CanvasImageSource };
 
 /** The mouth that talks on a page at `frame`, and how far it's open. */
 export function talkingAt(page: VideoPage, frame: number) {
