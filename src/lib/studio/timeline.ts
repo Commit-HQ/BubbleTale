@@ -1,8 +1,9 @@
 // How long each page of a story shows in its video: a told page for as long as what was said on it, its voices
 // one after another with a moment between them, as characters answer each other, and a breath after, so the last
 // word isn't cut by the next picture; a page nobody told for long enough to look at it. Each page lasts a whole
-// number of the video's frames, so its first voice starts exactly when its picture shows. The first page is the
-// book's front cover, and the video ends on its back cover (cover.ts), for as long as a silent page.
+// number of the video's frames, so its first voice starts exactly when its picture shows. Then the page turns
+// over to the next, as the book's do (frames.ts). The first page is the book's front cover, and the video ends
+// on its back cover (cover.ts), for as long as a silent page, which doesn't turn.
 
 import { toldVoices, type Page } from './stories.ts';
 
@@ -14,6 +15,9 @@ export const toldPause = 0.8;
 
 /** How long a page nobody told shows, in seconds. */
 export const silentPage = 3;
+
+/** How long a page takes to turn over to the next, in seconds. */
+export const pageTurn = 0.9;
 
 /** The moment between one voice of a page and the next, in seconds, the book's as well as the video's. */
 export const betweenVoices = 0.3;
@@ -34,7 +38,8 @@ export function voicesAlong(page: Pick<Page, 'voices'>) {
 	return { starts, seconds: at - betweenVoices + toldPause };
 }
 
-/** A page as the video shows it: from its `start`, in seconds, for `frames` frames. */
+/** A page as the video shows it: from its `start`, in seconds, for `frames` frames, the last `turning` of them
+ * turning over to the next page. */
 export type Turn = {
 	/** The front cover, one of the story's other pages, or the back cover, which has no page of its own. */
 	kind: 'cover' | 'page' | 'back';
@@ -43,19 +48,21 @@ export type Turn = {
 	picture: string;
 	start: number;
 	frames: number;
+	turning: number;
 	/** When each of the page's told voices starts, in seconds from the page's start (voicesAlong). */
 	voices: number[];
 };
 
 /**
  * The pages in the order the video shows them, the front cover first and the back cover last, each with when
- * it starts and how many frames it lasts.
+ * it starts, how many frames it lasts, and how many of those it turns in.
  */
 export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps = videoFps): Turn[] {
 	let frame = 0;
+	const turning = Math.round(pageTurn * fps);
 	const turns: Turn[] = pages.map((page, index) => {
 		const { starts, seconds } = voicesAlong(page);
-		const frames = Math.max(1, Math.round(seconds * fps));
+		const frames = Math.max(1, Math.round(seconds * fps)) + turning;
 		const kind = index === 0 ? 'cover' : 'page';
 		const turn = {
 			kind,
@@ -63,6 +70,7 @@ export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps =
 			picture: page.picture,
 			start: frame / fps,
 			frames,
+			turning,
 			voices: starts
 		} as const;
 		frame += frames;
@@ -75,6 +83,7 @@ export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps =
 			picture: '',
 			start: frame / fps,
 			frames: Math.round(silentPage * fps),
+			turning: 0,
 			voices: []
 		});
 	}

@@ -2,11 +2,11 @@
 // encoded with the browser's own video encoder (WebCodecs), and Mediabunny writes the encoded frames into an MP4
 // file, or a WebM file where the browser can't encode H.264. A page with mouths is drawn again for every frame,
 // the mouth of the voice heard then as open as it's loud; any other page is the same frame for as long as it
-// shows. The
-// pages' voices arrive laid along the story as one row of samples the page decoded, and are encoded beside the
-// pictures, as AAC, or Opus where the browser can't encode that. The covers come drawn by the page (cover.ts):
-// the front without its picture, which goes on it here, and the back. A browser without WebCodecs here, or one that can
-// encode neither, says so, and the page records the story as it plays instead (video.ts).
+// shows, until it turns over to the next (frames.ts). The pages' voices arrive laid along the story as one row
+// of samples the page decoded, and are encoded beside the pictures, as AAC, or Opus where the browser can't
+// encode that. The covers come drawn by the page (cover.ts): the front without its picture, which goes on it
+// here, and the back. A browser without WebCodecs here, or one that can encode neither, says so, and the page
+// records the story as it plays instead (video.ts).
 
 import {
 	AudioSample,
@@ -22,9 +22,9 @@ import {
 	QUALITY_VERY_HIGH,
 	WebMOutputFormat
 } from 'mediabunny';
-import { drawFront } from './cover.ts';
 import { decode } from './decode.ts';
-import { drawTalking, type Mouth } from './mouth.ts';
+import { drawShown, drawTurning, turned } from './frames.ts';
+import type { Mouth } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { getImage } from './stories.ts';
 import type { Turn } from './timeline.ts';
@@ -119,36 +119,40 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			sample.close();
 		};
 		const size = { width, height };
-		const box = { x: 0, y: 0, ...size };
+		const covers = { front, back };
+		// The page that turns away, as it was last shown, and the next page, as it first shows.
+		const leaving = new OffscreenCanvas(width, height);
+		const coming = new OffscreenCanvas(width, height);
 		const read = (page: VideoPage | undefined) =>
 			page && page.kind !== 'back' ? decode(getImage, page.picture) : Promise.resolve(null);
 		// The next picture decodes while this page encodes.
-		let next = read(pages[0]);
+		let picture = await read(pages[0]);
+		let upcoming = read(pages[1]);
 		let frame = 0;
 		for (let index = 0; index < pages.length; index++) {
 			const page = pages[index];
-			const picture = await next;
-			if (index + 1 < pages.length) next = read(pages[index + 1]);
-			for (let shown = 0; shown < page.frames; shown++) {
+			const after = pages[index + 1];
+			const still = page.frames - (after ? page.turning : 0);
+			for (let shown = 0; shown < still; shown++) {
 				// A page without a mouth is drawn once and encoded again for each frame, which costs next to nothing.
-				if (shown === 0 || page.open) {
-					if (page.kind === 'back') {
-						context.drawImage(back, 0, 0, width, height);
-					} else if (picture) {
-						const who = page.who?.[shown] ?? -1;
-						const mouth = who >= 0 ? page.mouths?.[who] : undefined;
-						const open = page.open?.[shown] ?? 0;
-						if (page.kind === 'cover') drawFront(context, size, front, picture, mouth, open);
-						else drawTalking(context, picture, box, mouth, open);
-					} else {
-						context.fillStyle = '#24224a';
-						context.fillRect(0, 0, width, height);
-					}
-				}
+				if (shown === 0 || page.open) drawShown(context, size, covers, page, picture, shown);
 				await source.add(frame++ / fps, 1 / fps);
 				await speakUntil(frame / fps);
 			}
+			const following = await upcoming;
+			if (after && still < page.frames) {
+				drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
+				drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+				for (let at = 0; at < page.turning; at++) {
+					const progress = turned(at, page.turning);
+					drawTurning(context, size, leaving, coming, progress, page.kind === 'cover');
+					await source.add(frame++ / fps, 1 / fps);
+					await speakUntil(frame / fps);
+				}
+			}
 			picture?.close();
+			picture = following;
+			upcoming = read(pages[index + 2]);
 			if (page.kind !== 'back') reply({ type: 'progress', done: index + 1 });
 		}
 		front.close();

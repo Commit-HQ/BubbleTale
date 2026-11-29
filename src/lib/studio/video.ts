@@ -1,13 +1,14 @@
 // Making a story into a video file to save or share: every page for as long as it was told (timeline.ts), its
-// voice starting with its picture, and a mouth that talks along, from the front cover to the back cover
-// (cover.ts), which are drawn here, on the page, where the fonts are. A worker encodes it faster than it plays
+// voice starting with its picture, and a mouth that talks along, each page turning over to the next (frames.ts),
+// from the front cover to the back cover (cover.ts), which are drawn here, on the page, where the fonts are. A worker encodes it faster than it plays
 // (video.worker.ts). A browser that can't encode video there, such as Safari before 16.4, or can't encode the
 // voices, records the story as it plays on a canvas instead, with MediaRecorder, which takes as long as the
 // story. Browser-only.
 
-import { coverOf, drawFront, frontBoard, renderBacks, type BackWords } from './cover.ts';
+import { coverOf, frontBoard, makeCanvas, renderBacks, type BackWords } from './cover.ts';
 import { decode } from './decode.ts';
-import { drawTalking, envelope, loudnessAt, opening } from './mouth.ts';
+import { drawShown, drawTurning, turned, type Covers } from './frames.ts';
+import { envelope, loudnessAt, opening } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { soundContext } from './sound.ts';
 import { getImage, toldVoices, type Story, type Told } from './stories.ts';
@@ -40,9 +41,6 @@ export class VideoUnsupported extends Error {}
 
 /** A page of the video, with its told voices' files and their samples, for laying along the story. */
 type Prepared = VideoPage & { sounds: Blob[]; samples: (Float32Array | undefined)[] };
-
-/** The covers at the video's size: the front without its picture, and the back. */
-type Covers = { front: CanvasImageSource; back: HTMLCanvasElement };
 
 export async function makeVideo(story: Story, making: Making): Promise<Video> {
 	const size = { width: story.width, height: story.height };
@@ -96,13 +94,6 @@ function talking(turn: Turn, told: Told[], samples: (Float32Array | undefined)[]
 	return { who, open };
 }
 
-/** The mouth that talks on a page at `frame`, and how far it's open. */
-export function talkingAt(page: VideoPage, frame: number) {
-	const at = Math.max(0, Math.min(page.frames - 1, frame));
-	const who = page.who?.[at] ?? -1;
-	return { mouth: who >= 0 ? page.mouths?.[who] : undefined, open: page.open?.[at] ?? 0 };
-}
-
 const videoOf = (blob: Blob): Video => ({
 	blob,
 	extension: blob.type.includes('mp4') ? 'mp4' : 'webm'
@@ -152,17 +143,20 @@ async function encode(
 			else reject(new Error(data.error));
 		};
 		const job: VideoJob = {
-			pages: pages.map(({ kind, id, picture, start, frames, voices, mouths, who, open }) => ({
-				kind,
-				id,
-				picture,
-				start,
-				frames,
-				voices,
-				mouths,
-				who,
-				open
-			})),
+			pages: pages.map(
+				({ kind, id, picture, start, frames, turning, voices, mouths, who, open }) => ({
+					kind,
+					id,
+					picture,
+					start,
+					frames,
+					turning,
+					voices,
+					mouths,
+					who,
+					open
+				})
+			),
 			width: story.width,
 			height: story.height,
 			fps: videoFps,
@@ -203,7 +197,6 @@ async function record(
 	canvas.height = story.height;
 	const context = canvas.getContext('2d')!;
 	const size = { width: story.width, height: story.height };
-	const box = { x: 0, y: 0, ...size };
 	const stream = canvas.captureStream(videoFps);
 	// The pages' voices play into the recording, each from its moment on its page.
 	const sound = pages.some(({ sounds }) => sounds.length) ? soundContext() : undefined;
@@ -240,25 +233,31 @@ async function record(
 	const stopped = new Promise((resolve) => (recorder.onstop = resolve));
 	const read = (page: Prepared | undefined) =>
 		page && page.kind !== 'back' ? decode(getImage, page.picture) : Promise.resolve(null);
-	let next = read(pages[0]);
-	let picture = await next;
-	if (picture) drawFront(context, size, covers.front, picture, undefined, 0);
+	// The page that turns away, as it was last shown, and the next page, as it first shows.
+	const leaving = makeCanvas(size);
+	const coming = makeCanvas(size);
+	let picture = await read(pages[0]);
+	let upcoming = read(pages[1]);
+	drawShown(context, size, covers, pages[0], picture, 0);
 	recorder.start();
 	const start = performance.now();
 	try {
 		for (let index = 0; index < pages.length; index++) {
 			const page = pages[index];
-			if (index > 0) picture = await next;
-			if (index + 1 < pages.length) next = read(pages[index + 1]);
-			const draw = (seconds: number) => {
-				if (page.kind === 'back')
-					return context.drawImage(covers.back, 0, 0, size.width, size.height);
-				if (!picture) return;
-				const { mouth, open } = talkingAt(page, Math.floor(seconds * videoFps));
-				if (page.kind === 'cover') drawFront(context, size, covers.front, picture, mouth, open);
-				else drawTalking(context, picture, box, mouth, open);
+			const after = pages[index + 1];
+			const still = page.frames - (after ? page.turning : 0);
+			let following: ImageBitmap | null | undefined;
+			const draw = async (frame: number) => {
+				if (frame < still || !after) return drawShown(context, size, covers, page, picture, frame);
+				if (following === undefined) {
+					following = await upcoming;
+					drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
+					drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+				}
+				const progress = turned(frame - still, page.turning);
+				drawTurning(context, size, leaving, coming, progress, page.kind === 'cover');
 			};
-			draw(0);
+			await draw(0);
 			hush();
 			if (sound && heard) {
 				voices[index].forEach((voice, at) => {
@@ -271,16 +270,19 @@ async function record(
 				});
 			}
 			// Wait for the page's frames to end, measured from the start so delays don't add up, drawing it every
-			// frame: a talking mouth moves, and the canvas's stream only takes a frame when the canvas is drawn,
-			// so a still last page would otherwise end where it began.
+			// frame: a talking mouth moves, a page turns, and the canvas's stream only takes a frame when the canvas
+			// is drawn, so a still last page would otherwise end where it began.
 			const shown = start + page.start * 1000;
 			const until = shown + (page.frames / videoFps) * 1000;
 			while (performance.now() < until) {
 				signal.throwIfAborted();
 				await new Promise((resolve) => requestAnimationFrame(resolve));
-				draw((performance.now() - shown) / 1000);
+				await draw(Math.floor(((performance.now() - shown) / 1000) * videoFps));
 			}
+			if (following === undefined) following = await upcoming;
 			picture?.close();
+			picture = following;
+			upcoming = read(pages[index + 2]);
 			if (page.kind !== 'back') progress(index + 1);
 		}
 	} finally {
