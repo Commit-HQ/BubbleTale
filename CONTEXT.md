@@ -39,11 +39,11 @@ The size and proportions that every **Page** of a **Story** shares, set when its
 _Avoid_: aspect ratio, orientation (for a story), format
 
 **Voice**:
-What a child said on a **Page**, recorded while the **Talk button** was held. A page has one voice or none, and telling it again replaces it. The interface says a page is "told" ("ispričana").
+What one character says on a **Page**, recorded while the **Talk button** was held, with the **Mouth** that says it. A page has up to four voices, heard one after another, as characters answer each other; telling a voice again replaces it. The interface says a page is "told" ("ispričana") once one of its voices is.
 _Avoid_: recording, audio, narration, voice-over, sound
 
 **Mouth**:
-A line a child draws across a mouth in a **Page**'s **Picture**; the part of the picture under it drops and rises with the **Voice**, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
+A line a child draws across a mouth in a **Page**'s **Picture**, for one of its **Voices**; the part of the picture under it drops and rises while that voice is heard, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
 _Avoid_: face detection, lip sync, animation
 
 ### Making and reading
@@ -86,7 +86,7 @@ _Avoid_: plugin, module
 
 - A **Story** has one or more **Pages**, all of one **Shape**, in the order they're read. A story left without pages is deleted.
 - A **Story** has one **Cover**. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover. Its **Back cover** follows from its pages and is never kept.
-- A **Page** has exactly one **Picture**, and at most one **Voice** and one **Mouth**. Taking the picture again keeps the voice and lets the mouth go, since it was drawn on the old picture.
+- A **Page** has exactly one **Picture**, and up to four **Voices**, each with at most one **Mouth**; only the voice heard moves its mouth. A mouth drawn before its voice is told is a voice still to be told. Taking the picture again keeps the voices and lets the mouths go, since they were drawn on the old picture.
 - The **Shutter** makes pages; the **Talk button** tells them; neither ever changes another page than the one it's used on.
 - A **Book** and a **Video** are the same **Story**, read or made into a file; neither is kept apart from it, and neither changes it.
 - Everything a **Story** is stays on the device it was made on. A **Video** leaves it only when a **Grown-up** shares it.
@@ -96,6 +96,10 @@ _Avoid_: plugin, module
 > **Dev:** A child wants to change what the hedgehog says on page three. Do we need a way to cut the recording?
 >
 > **Domain expert:** No. They open page three and hold the yellow button again; the new voice replaces the old one. There's no cutting a voice.
+>
+> **Dev:** And the fox on that page answers the hedgehog?
+>
+> **Domain expert:** They tap the plus by the voices, and the talk button takes the fox's colour: hold it and the fox talks, after the hedgehog. Draw a line across the fox's mouth, and only the fox's mouth moves while the fox is heard.
 >
 > **Dev:** And if they want a different drawing on that page?
 >

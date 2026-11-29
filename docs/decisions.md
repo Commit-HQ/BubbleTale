@@ -22,7 +22,16 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 
 - **A line across a mouth, and nothing recognised.** The child drags a finger across where the mouth is; the part of the picture under the line, half an ellipse, drops and rises like a ventriloquist's puppet's jaw, with a dark throat in the gap. The app understands neither faces nor words, so it works on a teddy, a drawing, or a monster with its mouth on its belly, and for any language, a song, or a miaow.
 - **How wide it opens follows how loud the voice is**, measured as it plays: a room's hum keeps it shut, a shout opens it wide. While a page is told, the mouth moves with the child's voice live, which is the moment children laugh.
-- **Taking a page's picture again takes the mouth away**, since the mouth was drawn on the old picture. The voice stays.
+- **Taking a page's picture again takes the mouths away**, since they were drawn on the old picture. The voices stay.
+
+## Several characters on a page
+
+- **A page can have up to four voices**, characters that talk one after another, as a hedgehog and a fox answer each other, each with its own mouth. Only the voice heard moves its mouth. Four is enough for a conversation and few enough to tell apart.
+- **Each voice has a colour**: yellow, the talk button's, then sky, pink, and mint. Its round button by the page shows a microphone once it's told, or a smile while it's only a mouth; a tap chooses it and plays it, so a child hears whose it is. The talk button takes the chosen voice's colour where a page has more than one, and the mouth drawn is that voice's. While mouths are drawn, every mouth the page has shows as a line in its voice's colour.
+- **Another voice comes from the dashed plus.** A page with one voice looks and works as before; the plus is the only thing added, so a child who never needs a second character never meets one.
+- **A voice can be deleted**, after a question, where the page has others: a second character added by mistake would otherwise stay. A page's only voice is still told again rather than deleted.
+- **The voices follow each other with a moment between them**, 0.3 seconds, in the studio, the book, and the video, so an answer sounds like an answer.
+- **Stories from 0.1 keep what they had**: a page's one voice and mouth become its only voice when the story is read, and the story is written that way the next time it changes.
 
 ## The book
 
@@ -44,7 +53,7 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 ## The video
 
 - **MP4 with H.264 and AAC, made on the device**, as BubbleCam's: the file every phone, messaging app, and computer plays, made with the browser's own encoder in a worker and written by Mediabunny, with WebM and Opus where the browser can't, and the story played and recorded in real time where it can't encode at all.
-- **Each page lasts as long as it was told**, and a moment more, or three seconds if it wasn't, with its voice starting as the page appears and its mouth talking. It starts on the front cover and ends on three seconds of the back cover, as the book does. No titles or tunes are added: the video is the story.
+- **Each page lasts as long as it was told**, its voices one after another, and a moment more, or three seconds if it wasn't, with its first voice starting as the page appears and each voice's mouth talking while it's heard. It starts on the front cover and ends on three seconds of the back cover, as the book does. No titles or tunes are added: the video is the story.
 - **Sharing waits for a tap**, since browsers allow the share sheet only right after one.
 
 ## The sound
