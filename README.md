@@ -26,11 +26,11 @@ BubbleTale is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard
 - 🔴 **One big red button** takes a page's picture; the camera shows exactly what the page keeps.
 - 🎤 **Hold and tell.** The yellow button records while it's held, like a walkie-talkie. Held again, it tells the page again: nothing to cut or delete.
 - 😮 **A mouth that talks.** A line drawn across a mouth makes the picture talk with the voice, opening as wide as the voice is loud. Nothing is recognised, so a monster's mouth on its belly works too.
-- 📖 **A real book.** Play turns the pages in 3D, by themselves, as each is told.
+- 📖 **A real book, with hard covers.** The first page is the cover, in a colour and a pattern the child picks, and the back cover makes itself from the story. Play turns the pages in 3D, by themselves, as each is told.
 - 🎬 **A video for the family:** one tap makes an MP4 of the story, voices and mouths and all, to save or share.
 - 📴 **Works without the internet**, once it has been opened, and installs on phones, tablets, and computers.
 - 🔒 **Everything stays on the device**, in the browser's storage. There's no server that could see it.
-- ⚙️ **Settings for grown-ups**, behind a sum from the times table: the pages' shape, sounds, picture and video quality, and the same sum before deleting or making a video.
+- ⚙️ **Settings for grown-ups**, behind an easy sum: the pages' shape, sounds, picture and video quality, and the same sum before deleting or making a video.
 - 🌍 **Croatian and English.**
 
 ## Run it locally

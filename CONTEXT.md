@@ -11,8 +11,24 @@ What a child makes in BubbleTale: pages in the order they're read, kept on the d
 _Avoid_: book (for what's kept), project, cartoon, film
 
 **Page**:
-One picture of a **Story**, with what was told on it and the **Mouth** drawn on it, if any. Every page of a story has the story's **Shape**.
+One picture of a **Story**, with what was told on it and the **Mouth** drawn on it, if any. Every page of a story has the story's **Shape**. The first page is the **Front cover**.
 _Avoid_: slide, frame, picture (for the whole page)
+
+**Front cover**:
+A **Story**'s first **Page**, shown as the cover of its **Book**: its **Picture** on a board in the story's **Cover**, told with the story's name. In Croatian, "naslovnica".
+_Avoid_: title page, first page (for the cover), thumbnail
+
+**Cover**:
+The colour of cloth and the pattern a child picks for a story's covers, front and back. Until one is picked, a plain board in a colour that comes from the story. Decorating a cover is choosing these, never drawing.
+_Avoid_: theme, skin, style
+
+**Back cover**:
+The last side of a **Book**, made from the **Story** itself: its other pages, small, on the board, with "The end" and the day it was started. Nothing on it is kept apart from the story. In Croatian, "zadnja korica".
+_Avoid_: end page, credits, summary
+
+**Endpaper**:
+The paper inside the covers when a **Book** lies open on two pages, in the **Cover**'s colours, light. It's not a page of the story.
+_Avoid_: blank page, padding
 
 **Picture**:
 The photo a **Page** shows: a drawing, a toy, or anything the camera was pointed at, as the **Shutter** took it. A page's picture can be taken again; the page keeps what was told on it.
@@ -45,7 +61,7 @@ The big yellow button held down to tell the open **Page**, like a walkie-talkie:
 _Avoid_: record button, microphone button
 
 **Book**:
-A **Story** read: its pages turning by themselves in 3D, each in its **Voice**, with its **Mouth** talking.
+A **Story** read: its pages turning by themselves in 3D between its **Front cover** and **Back cover**, each in its **Voice**, with its **Mouth** talking.
 _Avoid_: player, slideshow, preview
 
 **Video**:
@@ -59,7 +75,7 @@ A parent or teacher. The settings, deleting where it's guarded, and making a vid
 _Avoid_: admin, user, owner
 
 **Sum**:
-A product from the times table that a grown-up answers before the settings open, which a child of kindergarten age can't work out.
+An addition within ten, such as 3 + 4, that a grown-up answers before the settings open: answered at a glance, and typed, so a child tapping about doesn't get past it.
 _Avoid_: password, PIN, lock
 
 **Sister app**:
@@ -69,6 +85,7 @@ _Avoid_: plugin, module
 ## Relationships
 
 - A **Story** has one or more **Pages**, all of one **Shape**, in the order they're read. A story left without pages is deleted.
+- A **Story** has one **Cover**. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover. Its **Back cover** follows from its pages and is never kept.
 - A **Page** has exactly one **Picture**, and at most one **Voice** and one **Mouth**. Taking the picture again keeps the voice and lets the mouth go, since it was drawn on the old picture.
 - The **Shutter** makes pages; the **Talk button** tells them; neither ever changes another page than the one it's used on.
 - A **Book** and a **Video** are the same **Story**, read or made into a file; neither is kept apart from it, and neither changes it.
@@ -87,6 +104,10 @@ _Avoid_: plugin, module
 > **Dev:** Can the book have a landscape cover and portrait pages?
 >
 > **Domain expert:** No, a story has one shape, like a real book. The first picture sets it, unless a grown-up chose one for new stories.
+>
+> **Dev:** Can a child draw on the cover to decorate it?
+>
+> **Domain expert:** Not on the screen. The cover is the first page, so they draw it on paper and snap it, then pick the cloth's colour and a pattern. The back cover makes itself from the other pages.
 >
 > **Dev:** Grandma wants the book on her phone.
 >

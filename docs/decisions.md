@@ -26,8 +26,13 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 
 ## The book
 
-- **Pages turn in 3D**, as a real book's do, with [LeafThrough](https://github.com/dmtrbrl/leafthrough) on three.js ([ADR 0002](adr/0002-pages-that-turn.md)). The story's pages are the book's pages; nothing is added to them.
-- **The book reads itself.** Each page's voice plays once the page has turned, and the next page turns a moment after it ends; a page that wasn't told stays three seconds. A child can still turn the pages by hand, which stops the voice that was playing. A book opened straight from its address starts paused, since browsers play sound only after a tap; from the studio or a story's card, it reads at once.
+- **Pages turn in 3D**, as a real book's do, with [LeafThrough](https://github.com/dmtrbrl/leafthrough) on three.js ([ADR 0002](adr/0002-pages-that-turn.md)). The story's pages are the book's pages, between two covers.
+- **A book has hard covers.** The first page is the front cover: its picture is pasted on a cloth-bound board, so it looks different from every page after it, and the child tells it with the story's name. The hints say so: draw the cover first, then say what the story is called. Telling it and giving it a mouth work as on any page.
+- **Decorating is choosing, not drawing.** A child picks the cover's cloth from six colours and its pattern from five (none, dots, stars, hearts, flowers), with big round swatches and no words. The screen stays a place that catches what hands make: the cover's picture is the child's own drawing. Until something is chosen, the cover is a plain board in a colour that comes from the story, so the stories' page isn't all one colour. The covers are only in how a story is shown: the pages stay the child's pictures, and a story's first page is its cover wherever it's moved or deleted.
+- **The back cover makes itself** from the story: its other pages, small, laid on the board like photos (up to nine, spread through the story), and under them "The end", the day it was started, and BubbleTale's name, where a book has its publisher. Nothing on it is made up; it's the story looked at once more.
+- **Endpapers line the covers** when the book lies open on two pages, in the cover's colours, light, so the first page of the story faces the inside of the cover, as in a picture book, and the book closes on its back cover. One page at a time, there are none.
+- **LeafThrough bends every sheet like paper**, the covers too: they look hard, with board, cloth, a hinge, and edges, but turn as a page does. A stiff cover would need LeafThrough to know about one.
+- **The book reads itself.** Each page's voice plays once the page has turned, and the next page turns a moment after it ends; a page that wasn't told stays three seconds, as does the back cover, and then the book offers to read it again under the back cover, which stays in view. A child can still turn the pages by hand, which stops the voice that was playing. A book opened straight from its address starts paused, since browsers play sound only after a tap; from the studio or a story's card, it reads at once.
 - **One page or two.** Pages that lie are shown one at a time, as large as the screen allows. Pages that stand are shown as an open book, two side by side, when the screen lies.
 
 ## The pages
@@ -39,7 +44,7 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 ## The video
 
 - **MP4 with H.264 and AAC, made on the device**, as BubbleCam's: the file every phone, messaging app, and computer plays, made with the browser's own encoder in a worker and written by Mediabunny, with WebM and Opus where the browser can't, and the story played and recorded in real time where it can't encode at all.
-- **Each page lasts as long as it was told**, and a moment more, or three seconds if it wasn't, with its voice starting as the page appears and its mouth talking. No titles or tunes are added: the video is the story.
+- **Each page lasts as long as it was told**, and a moment more, or three seconds if it wasn't, with its voice starting as the page appears and its mouth talking. It starts on the front cover and ends on three seconds of the back cover, as the book does. No titles or tunes are added: the video is the story.
 - **Sharing waits for a tap**, since browsers allow the share sheet only right after one.
 
 ## The sound
@@ -50,7 +55,7 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 
 ## For grown-ups, behind a sum
 
-- **Settings are for grown-ups, and a sum keeps them so**, as in BubbleCam: a product from the times table, which a child of kindergarten age can't work out. The studio has no cog.
+- **Settings are for grown-ups, and a sum keeps them so**, as in BubbleCam and BubbleZoo: an addition within ten, such as 3 + 4, with a new sum after each wrong answer. A grown-up answers it at a glance, with no password to remember, and a child tapping about doesn't get past it, since the answer is typed. It began as a product from the times table, such as 6 × 7, which keeps out even a child who can add, but made every grown-up stop and work it out; keeping out a child who opens the settings by chance is enough. The studio has no cog.
 - **What can be set**: the language, the pages' shape for new stories, the click and the pop, a sum before deleting a story or a page, a sum before making a video, and the quality of pictures and of videos. That's all; BubbleTale starts simpler than BubbleCam is now.
 
 ## On the device, and only there
