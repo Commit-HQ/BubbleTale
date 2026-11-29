@@ -42,6 +42,7 @@ import {
 	getThumbs,
 	keepStories,
 	mostVoices,
+	orderPages,
 	removeVoice,
 	replacePicture,
 	setCover,
@@ -576,6 +577,40 @@ export class Studio {
 			const saved = await setCover(story.id, chosen);
 			if (saved) this.story = saved;
 		});
+	}
+
+	/**
+	 * Moves a page to another place in the story, on the page; `moved` then keeps the new order on the device.
+	 * The open page stays the one open. Whichever page is first is the front cover.
+	 */
+	move(from: number, to: number) {
+		if (this.recording || from === to || !this.pages[from] || !this.pages[to]) return;
+		const open = this.pages[this.index]?.page.id;
+		const [moving] = this.pages.splice(from, 1);
+		this.pages.splice(to, 0, moving);
+		if (open) this.index = this.pages.findIndex(({ page }) => page.id === open);
+	}
+
+	/** Keeps the pages' order after `move`. */
+	moved() {
+		const story = this.story;
+		if (!story) return;
+		const id = story.id;
+		const order = this.pages.map(({ page }) => page.id);
+		this.#write(async () => {
+			const saved = await orderPages(id, order);
+			if (saved) this.story = saved;
+		});
+	}
+
+	/** Moves the open page one place earlier or later: what dragging it in the strip does, for one press. */
+	shift(by: -1 | 1, locale: { moved: (index: number) => string; movedCover: string }) {
+		const to = this.index + by;
+		if (this.view !== 'page' || this.recording || !this.pages[to]) return;
+		this.move(this.index, to);
+		this.moved();
+		this.announcement = to ? locale.moved(to) : locale.movedCover;
+		tap();
 	}
 
 	/** Deletes the open page, and opens the one before it, or the camera when none is left. */

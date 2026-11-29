@@ -309,6 +309,23 @@ export function setCover(storyId: string, cover: Cover) {
 	}));
 }
 
+/**
+ * Puts a story's pages in the order of their IDs in `order`. A page it doesn't name, such as one taken while
+ * the order was being written, stays after them. Whichever page is first is the front cover.
+ */
+export function orderPages(storyId: string, order: string[]) {
+	return changeStory(storyId, (story) => {
+		const named = new Set(order);
+		const byId = new Map(story.pages.map((page) => [page.id, page]));
+		const pages = [
+			...order.flatMap((id) => byId.get(id) ?? []),
+			...story.pages.filter(({ id }) => !named.has(id))
+		];
+		if (pages.every((page, index) => page === story.pages[index])) return undefined;
+		return { ...story, pages, updated: Date.now() };
+	});
+}
+
 /** Takes a page out of a story and deletes its picture's files. */
 export function deletePage(storyId: string, pageId: string) {
 	return changeStory(storyId, (story, transaction) => {

@@ -332,8 +332,11 @@
 			shape={studio.shape}
 			cover={studio.cover}
 			t={t.studio}
+			movable={!studio.recording}
 			onselect={(index) => studio.select(index)}
 			onnew={() => studio.newPage()}
+			onmove={(from, to) => studio.move(from, to)}
+			onmoved={() => studio.moved()}
 		/>
 	</div>
 

@@ -48,6 +48,29 @@ describe('a story', () => {
 		expect(await thumbs.get('one-picture')?.text()).toBe('t1');
 	});
 
+	it('puts its pages in a new order, and the first of them is the cover', async () => {
+		await stories.createStory(story('a'));
+		await stories.addPage('a', page('one'), jpeg('1'));
+		await stories.addPage('a', page('two'), jpeg('2'));
+		await stories.addPage('a', page('three'), jpeg('3'));
+		await stories.setVoice('a', 'two', 'v', { sound: sound('hi'), seconds: 1 });
+		const saved = await stories.orderPages('a', ['three', 'one', 'two']);
+		expect(ids(saved)).toEqual(['three', 'one', 'two']);
+		expect(ids(await stories.getStory('a'))).toEqual(['three', 'one', 'two']);
+		// A page keeps what was told on it wherever it goes.
+		expect(saved?.pages[2].voices.map(({ id }) => id)).toEqual(['v']);
+		// A page the order doesn't name stays, after the others; one it names that's gone is left out.
+		await stories.addPage('a', page('four'), jpeg('4'));
+		expect(ids(await stories.orderPages('a', ['two', 'gone', 'one', 'three']))).toEqual([
+			'two',
+			'one',
+			'three',
+			'four'
+		]);
+		// The same order again changes nothing.
+		expect(await stories.orderPages('a', ['two', 'one', 'three', 'four'])).toBeUndefined();
+	});
+
 	it('puts a new page right after the one it follows', async () => {
 		await stories.createStory(story('a'));
 		await stories.addPage('a', page('one'), jpeg('1'));

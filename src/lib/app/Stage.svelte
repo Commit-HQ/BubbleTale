@@ -13,8 +13,8 @@
 	// page is the front cover: its picture on a board in the colour and pattern chosen (cover.ts). A page with
 	// several voices moves the mouth of the one heard. While a mouth is drawn, a finger drags a line across it, a
 	// hand shows how, and the mouths the page has show as lines in their voices' colours; a mouth can be as small as
-	// the finger draws it. Before the camera shows, a bear says what to do, in the largest words the studio shows,
-	// which are in the page as it loads.
+	// the finger draws it. Arrows at the top move the open page earlier or later in the story. Before the camera
+	// shows, a bear says what to do, in the largest words the studio shows, which are in the page as it loads.
 	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
 
 	let spaceWidth = $state(0);
@@ -31,6 +31,11 @@
 	);
 	const problem = $derived(studio.problem ? t.problems[studio.problem] : undefined);
 	const live = $derived(studio.view === 'camera');
+	/** A stage as small as a phone lying down gives it, where the arrows are smaller, to leave the page in view. */
+	const small = $derived(box ? Math.min(box.width, box.height) < 300 : false);
+	const moveButton = $derived(
+		`grid ${small ? 'size-10' : 'size-12'} place-items-center rounded-full text-white transition hover:bg-white/15 active:scale-90 aria-disabled:opacity-30 motion-reduce:active:scale-100`
+	);
 
 	// The camera's stream plays in the video, which tells the studio its size once it shows.
 	$effect(() => {
@@ -204,6 +209,41 @@
 			{#key studio.shots}
 				<div class="flash pointer-events-none absolute inset-0 bg-white" aria-hidden="true"></div>
 			{/key}
+		{/if}
+
+		{#if !live && !studio.drawingMouth && !studio.decorating && studio.pages.length > 1}
+			<!-- Dragging in the strip, for one press or a keyboard, as in BubbleCam. At either end of the story an
+			arrow stays in reach, dimmed, so the focus isn't lost with it. Moved first, a page is the cover. -->
+			<div
+				class="absolute flex items-center rounded-full bg-night/70 ring-1 ring-white/15 backdrop-blur-md {small
+					? 'top-1.5 left-1.5 text-sm'
+					: 'top-3 left-3'}"
+			>
+				<button
+					type="button"
+					class={moveButton}
+					aria-label={t.moveEarlier}
+					aria-disabled={studio.index <= 0 || studio.recording}
+					onclick={() => studio.shift(-1, t)}
+				>
+					<Icon name="arrowLeft" class={small ? 'size-5' : 'size-6'} />
+				</button>
+				<span class="grid min-w-5 place-items-center font-display font-semibold" aria-hidden="true">
+					{#if studio.index}{studio.index}{:else}<Icon
+							name="bookOpen"
+							class="{small ? 'size-4' : 'size-5'} text-sun"
+						/>{/if}
+				</span>
+				<button
+					type="button"
+					class={moveButton}
+					aria-label={t.moveLater}
+					aria-disabled={studio.index >= studio.pages.length - 1 || studio.recording}
+					onclick={() => studio.shift(1, t)}
+				>
+					<Icon name="arrowRight" class={small ? 'size-5' : 'size-6'} />
+				</button>
+			</div>
 		{/if}
 
 		{#if !live && studio.drawingMouth && !draft}
