@@ -1,13 +1,16 @@
 // What a story's video shows, frame by frame, the same whether a worker encodes it or the page records it as it
 // plays (video.ts): a page as it is, its mouth as open as the voice heard then is loud, and, at the end of each
 // page, the page turning away from the spine on the left, as the book's pages do one at a time, over the next
-// one. A paper page bends as it turns, its edge first; the front cover is a hard board and doesn't. Canvas 2D
-// can't draw a page in perspective, so the turning page is drawn in narrow strips from the spine, each where
-// the bent page has it, larger the nearer it comes.
+// one. The last page's back is the back cover, so turning it closes the book, as in the book: nothing lies under
+// it but the dark room, and the closed book, gone left of the spine, then slides into the middle and stays. A
+// paper page bends as it turns, its edge first; the front cover is a hard board and doesn't. Canvas 2D can't draw
+// a page in perspective, so the turning page is drawn in narrow strips from the spine, each where the bent page
+// has it, larger the nearer it comes.
 
 import { drawFront, type Front } from './cover.ts';
 import type { Size } from './geometry.ts';
 import { drawTalking } from './mouth.ts';
+import { videoFps } from './timeline.ts';
 import type { VideoPage } from './video.worker.ts';
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -31,10 +34,7 @@ export function drawShown(
 	picture: CanvasImageSource | null,
 	frame: number
 ) {
-	if (page.kind === 'back') {
-		context.drawImage(covers.back, 0, 0, size.width, size.height);
-		return;
-	}
+	if (page.kind === 'back') return drawClosed(context, size, covers.back, frame);
 	if (!picture) {
 		context.fillStyle = '#24224a';
 		context.fillRect(0, 0, size.width, size.height);
@@ -43,6 +43,49 @@ export function drawShown(
 	const { mouth, open } = talkingAt(page, frame);
 	if (page.kind === 'cover') drawFront(context, size, covers.front, picture, mouth, open);
 	else drawTalking(context, picture, { x: 0, y: 0, ...size }, mouth, open);
+}
+
+/** How long the closed book takes to slide into the middle, in seconds. */
+export const closedSlide = 0.6;
+
+/**
+ * How far left of the middle the closed book is at the `frame`th of the back cover's frames, in the video's
+ * widths: a whole width, where the last page's turn left it, at first, and none once it has slid in.
+ */
+export function closedAway(frame: number, fps = videoFps) {
+	const share = Math.max(0, Math.min(1, (frame + 1) / Math.round(closedSlide * fps)));
+	return 1 - share * share * (3 - 2 * share);
+}
+
+/** The dark room the book is read in, with the lamp's glow from above, which shows once the book has closed. */
+export function drawRoom(context: Context, size: Size) {
+	const { width, height } = size;
+	context.fillStyle = '#14132c';
+	context.fillRect(0, 0, width, height);
+	const glow = context.createRadialGradient(
+		width / 2,
+		0,
+		0,
+		width / 2,
+		0,
+		Math.max(width, height) * 0.7
+	);
+	glow.addColorStop(0, 'rgb(255 197 77 / 0.22)');
+	glow.addColorStop(1, 'rgb(255 197 77 / 0)');
+	context.fillStyle = glow;
+	context.fillRect(0, 0, width, height);
+}
+
+/** The closed book on its back cover, sliding in from the left at first, with its shadow on the room. */
+function drawClosed(context: Context, size: Size, back: CanvasImageSource, frame: number) {
+	const away = closedAway(frame);
+	if (away <= 0) return context.drawImage(back, 0, 0, size.width, size.height);
+	drawRoom(context, size);
+	context.save();
+	context.shadowColor = 'rgb(0 0 0 / 0.45)';
+	context.shadowBlur = size.width * 0.03;
+	context.drawImage(back, -away * size.width, 0, size.width, size.height);
+	context.restore();
 }
 
 /** How far a page has turned at the `at`th of a turn's `frames`: slowly as it's lifted, then quicker, then
@@ -83,7 +126,8 @@ export function bend(progress: number, hard: boolean) {
 /**
  * The frame of a page turning away over the next: `from`, the page as it was last shown, `progress` of the way
  * turned (turned), over `to`, the next page as it first shows, in the turning page's shadow. `hard` for the
- * front cover.
+ * front cover. `back` is what's printed on the page's back, the back cover on the last page; otherwise its back
+ * is paper, the picture faintly through it.
  */
 export function drawTurning(
 	context: Context,
@@ -91,7 +135,8 @@ export function drawTurning(
 	from: CanvasImageSource,
 	to: CanvasImageSource,
 	progress: number,
-	hard: boolean
+	hard: boolean,
+	back?: CanvasImageSource
 ) {
 	const { width, height } = size;
 	context.drawImage(to, 0, 0, width, height);
@@ -139,6 +184,21 @@ export function drawTurning(
 			context.globalAlpha = 1;
 			context.drawImage(from, strip * wide, 0, wide, height, left, top, across, tall);
 			context.fillStyle = `rgb(0 0 0 / ${0.42 * (1 - facing)})`;
+		} else if (back) {
+			// The back of the page, turned over: its spine is on the right, so the strip by the spine is its last.
+			context.globalAlpha = 1;
+			context.drawImage(
+				back,
+				(strips - 1 - strip) * wide,
+				0,
+				wide,
+				height,
+				left,
+				top,
+				across,
+				tall
+			);
+			context.fillStyle = `rgb(0 0 0 / ${0.3 * (1 + facing)})`;
 		} else {
 			// The back of the page: paper, the picture faintly through it.
 			context.globalAlpha = 1;

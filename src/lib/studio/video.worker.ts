@@ -24,7 +24,7 @@ import {
 } from 'mediabunny';
 import type { Front } from './cover.ts';
 import { decode } from './decode.ts';
-import { drawShown, drawTurning, turned } from './frames.ts';
+import { closedAway, drawRoom, drawShown, drawTurning, turned } from './frames.ts';
 import type { Mouth } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { getImage } from './stories.ts';
@@ -135,18 +135,25 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			const after = pages[index + 1];
 			const still = page.frames - (after ? page.turning : 0);
 			for (let shown = 0; shown < still; shown++) {
-				// A page without a mouth is drawn once and encoded again for each frame, which costs next to nothing.
-				if (shown === 0 || page.open) drawShown(context, size, covers, page, picture, shown);
+				// A page without a mouth is drawn once and encoded again for each frame, which costs next to nothing;
+				// the closed book is drawn again while it slides in.
+				const moving = page.kind === 'back' && closedAway(shown - 1, fps) > 0;
+				if (shown === 0 || page.open || moving)
+					drawShown(context, size, covers, page, picture, shown);
 				await source.add(frame++ / fps, 1 / fps);
 				await speakUntil(frame / fps);
 			}
 			const following = await upcoming;
 			if (after && still < page.frames) {
 				drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
-				drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+				// The last page's back is the back cover: turning it closes the book, with nothing under it.
+				const closing = after.kind === 'back';
+				if (closing) drawRoom(coming.getContext('2d')!, size);
+				else drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
 				for (let at = 0; at < page.turning; at++) {
 					const progress = turned(at, page.turning);
-					drawTurning(context, size, leaving, coming, progress, page.kind === 'cover');
+					const hard = page.kind === 'cover';
+					drawTurning(context, size, leaving, coming, progress, hard, closing ? back : undefined);
 					await source.add(frame++ / fps, 1 / fps);
 					await speakUntil(frame / fps);
 				}

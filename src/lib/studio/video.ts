@@ -7,7 +7,7 @@
 
 import { coverOf, frontOf, makeCanvas, renderBacks, type BackWords } from './cover.ts';
 import { decode } from './decode.ts';
-import { drawShown, drawTurning, turned, type Covers } from './frames.ts';
+import { drawRoom, drawShown, drawTurning, turned, type Covers } from './frames.ts';
 import { envelope, loudnessAt, opening } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { soundContext } from './sound.ts';
@@ -251,13 +251,25 @@ async function record(
 			let following: ImageBitmap | null | undefined;
 			const draw = async (frame: number) => {
 				if (frame < still || !after) return drawShown(context, size, covers, page, picture, frame);
+				// The last page's back is the back cover: turning it closes the book, with nothing under it.
+				const closing = after.kind === 'back';
 				if (following === undefined) {
 					following = await upcoming;
 					drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
-					drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+					if (closing) drawRoom(coming.getContext('2d')!, size);
+					else drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
 				}
 				const progress = turned(frame - still, page.turning);
-				drawTurning(context, size, leaving, coming, progress, page.kind === 'cover');
+				const hard = page.kind === 'cover';
+				drawTurning(
+					context,
+					size,
+					leaving,
+					coming,
+					progress,
+					hard,
+					closing ? covers.back : undefined
+				);
 			};
 			await draw(0);
 			hush();
