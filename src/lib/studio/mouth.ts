@@ -1,8 +1,9 @@
-// A mouth that talks: the child draws a line across where a mouth is, and while the page's voice plays, the part
-// of the picture under the line, half an ellipse, drops and rises like a ventriloquist's puppet's jaw, with a dark
-// throat in the gap. Nothing is recognised: the line is all there is, so a monster's mouth can be on its belly.
-// How far it opens follows how loud the voice is, so it works for any language, a song, or a miaow. The same
-// drawing serves the studio, the book, and the video, on the page or in a worker.
+// A mouth that talks: a line across where a mouth is, which the child puts there by dragging a character's button
+// onto it and then moves or stretches by its middle and its ends. While the page's voice plays, the part of the
+// picture under the line, half an ellipse, drops and rises like a ventriloquist's puppet's jaw, with a dark throat
+// in the gap. Nothing is recognised: the line is all there is, so a monster's mouth can be on its belly. How far it
+// opens follows how loud the voice is, so it works for any language, a song, or a miaow. The same drawing serves
+// the studio, the book, and the video, on the page or in a worker.
 
 /** A point on a picture, as a share of its width and height, so it holds at any size. */
 export type Point = { x: number; y: number };
@@ -20,16 +21,104 @@ export function normalize(mouth: Mouth): Mouth {
 	return mouth.a.x <= mouth.b.x ? mouth : { a: mouth.b, b: mouth.a };
 }
 
-/** How far a finger may move on the screen, in CSS pixels, and still be a tap rather than a line. */
-export const tapMove = 6;
+const share = (value: number) => Math.min(1, Math.max(0, value));
+
+/** A point on the screen, in `box`, as a share of the picture there, kept on the picture. */
+export function toShare(at: Point, box: Box): Point {
+	return { x: share((at.x - box.x) / box.width), y: share((at.y - box.y) / box.height) };
+}
+
+/** A share of the picture in `box` as a point on the screen. */
+export function toScreen(at: Point, box: Box): Point {
+	return { x: box.x + at.x * box.width, y: box.y + at.y * box.height };
+}
+
+/** Whether a point on the screen is on the picture in `box`. */
+export function onPicture(at: Point, box: Box) {
+	return at.x >= box.x && at.y >= box.y && at.x <= box.x + box.width && at.y <= box.y + box.height;
+}
+
+/** How wide a new mouth is on the screen: a drawn character's, more or less, and never too small to hold. */
+export function newWidth(box: Box) {
+	return Math.max(40, Math.min(box.width, box.height) * 0.14);
+}
+
+/** A level mouth `width` screen pixels wide, its middle at `centre`, on the picture in `box`. */
+export function mouthAt(centre: Point, width: number, box: Box): Mouth {
+	return normalize({
+		a: toShare({ x: centre.x - width / 2, y: centre.y }, box),
+		b: toShare({ x: centre.x + width / 2, y: centre.y }, box)
+	});
+}
+
+/** The middle of a mouth on the screen. */
+export function middleOf(mouth: Mouth, box: Box): Point {
+	const a = toScreen(mouth.a, box);
+	const b = toScreen(mouth.b, box);
+	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+/** A mouth as wide and turned as `mouth`, moved so its middle is at `centre` on the screen. */
+export function moveMouth(mouth: Mouth, centre: Point, box: Box): Mouth {
+	const a = toScreen(mouth.a, box);
+	const b = toScreen(mouth.b, box);
+	const half = { x: (b.x - a.x) / 2, y: (b.y - a.y) / 2 };
+	return {
+		a: toShare({ x: centre.x - half.x, y: centre.y - half.y }, box),
+		b: toShare({ x: centre.x + half.x, y: centre.y + half.y }, box)
+	};
+}
+
+/** A mouth with one of its ends moved to `at` on the screen, turned around if it's now drawn right to left. */
+export function moveEnd(mouth: Mouth, end: 'a' | 'b', at: Point, box: Box): Mouth {
+	return normalize({ ...mouth, [end]: toShare(at, box) });
+}
+
+/** How far `at` is from the line from `a` to `b`. */
+function fromLine(at: Point, a: Point, b: Point) {
+	const dx = b.x - a.x;
+	const dy = b.y - a.y;
+	const long = dx * dx + dy * dy;
+	const t = long ? share(((at.x - a.x) * dx + (at.y - a.y) * dy) / long) : 0;
+	return Math.hypot(at.x - (a.x + t * dx), at.y - (a.y + t * dy));
+}
 
 /**
- * Whether a line drawn on the screen from `from` to `to`, in CSS pixels, is a mouth: one the finger hardly
- * moved for was a tap. Measured on the screen, not the picture, so a mouth can be as small as a character's
- * on a page drawn small.
+ * What a finger at `at` on the screen takes hold of among `mouths`, within `reach` screen pixels: an end of one,
+ * which stretches or turns it, or its line, which moves it; the nearest wins, and an end before a line.
  */
-export function isMouth(from: Point, to: Point) {
-	return Math.hypot(to.x - from.x, to.y - from.y) >= tapMove;
+export function partUnder(
+	mouths: (Mouth | undefined)[],
+	at: Point,
+	box: Box,
+	reach = 22
+): { at: number; part: 'a' | 'b' | 'line' } | undefined {
+	let found: { at: number; part: 'a' | 'b' | 'line' } | undefined;
+	let nearest = reach;
+	for (const [index, mouth] of mouths.entries()) {
+		if (!mouth) continue;
+		for (const end of ['a', 'b'] as const) {
+			const away = Math.hypot(
+				at.x - toScreen(mouth[end], box).x,
+				at.y - toScreen(mouth[end], box).y
+			);
+			if (away <= nearest) {
+				nearest = away;
+				found = { at: index, part: end };
+			}
+		}
+	}
+	if (found) return found;
+	nearest = reach;
+	for (const [index, mouth] of mouths.entries()) {
+		if (!mouth) continue;
+		const away = fromLine(at, toScreen(mouth.a, box), toScreen(mouth.b, box));
+		if (away <= nearest) {
+			nearest = away;
+			found = { at: index, part: 'line' };
+		}
+	}
+	return found;
 }
 
 /** How far the mouth opens, from 0 to 1, for a loudness from 0 to 1: a room's hum keeps it shut. */

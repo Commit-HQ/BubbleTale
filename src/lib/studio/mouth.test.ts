@@ -1,5 +1,17 @@
 import { expect, it } from 'vitest';
-import { envelope, isMouth, loudnessAt, normalize, opening } from './mouth.ts';
+import {
+	envelope,
+	loudnessAt,
+	middleOf,
+	mouthAt,
+	moveEnd,
+	moveMouth,
+	normalize,
+	opening,
+	partUnder,
+	toScreen,
+	toShare
+} from './mouth.ts';
 
 it('turns a line drawn from right to left around, so the jaw drops downwards', () => {
 	const line = { a: { x: 0.6, y: 0.5 }, b: { x: 0.4, y: 0.52 } };
@@ -7,10 +19,38 @@ it('turns a line drawn from right to left around, so the jaw drops downwards', (
 	expect(normalize(normalize(line))).toEqual(normalize(line));
 });
 
-it('takes a line the finger hardly moved for for a tap, and any longer one for a mouth, however small', () => {
-	expect(isMouth({ x: 100, y: 100 }, { x: 103, y: 102 })).toBe(false);
-	expect(isMouth({ x: 100, y: 100 }, { x: 108, y: 101 })).toBe(true);
-	expect(isMouth({ x: 100, y: 100 }, { x: 300, y: 120 })).toBe(true);
+// A picture drawn 400 by 200 pixels, 100 pixels from the screen's left and 50 from its top.
+const box = { x: 100, y: 50, width: 400, height: 200 };
+
+it('turns points on the screen into shares of the picture and back, keeping them on the picture', () => {
+	expect(toShare({ x: 300, y: 150 }, box)).toEqual({ x: 0.5, y: 0.5 });
+	expect(toShare({ x: 0, y: 400 }, box)).toEqual({ x: 0, y: 1 });
+	expect(toScreen({ x: 0.25, y: 1 }, box)).toEqual({ x: 200, y: 250 });
+});
+
+it('puts a new mouth level, its middle where the button was let go', () => {
+	const mouth = mouthAt({ x: 300, y: 150 }, 40, box);
+	expect(mouth).toEqual({ a: { x: 0.45, y: 0.5 }, b: { x: 0.55, y: 0.5 } });
+	expect(middleOf(mouth, box)).toEqual({ x: 300, y: 150 });
+});
+
+it('moves a mouth whole, and stretches it by an end, turning it around past the other', () => {
+	const mouth = { a: { x: 0.4, y: 0.5 }, b: { x: 0.6, y: 0.6 } };
+	const moved = moveMouth(mouth, { x: 200, y: 100 }, box);
+	expect(middleOf(moved, box).x).toBeCloseTo(200);
+	expect(middleOf(moved, box).y).toBeCloseTo(100);
+	expect(moved.b.x - moved.a.x).toBeCloseTo(0.2);
+	expect(moveEnd(mouth, 'b', { x: 140, y: 150 }, box)).toEqual({
+		a: { x: 0.1, y: 0.5 },
+		b: { x: 0.4, y: 0.5 }
+	});
+});
+
+it('finds the end of a mouth under a finger before its line, and nothing out of reach', () => {
+	const mouths = [undefined, { a: { x: 0.25, y: 0.5 }, b: { x: 0.75, y: 0.5 } }];
+	expect(partUnder(mouths, { x: 205, y: 152 }, box)).toEqual({ at: 1, part: 'a' });
+	expect(partUnder(mouths, { x: 300, y: 160 }, box)).toEqual({ at: 1, part: 'line' });
+	expect(partUnder(mouths, { x: 300, y: 200 }, box)).toBeUndefined();
 });
 
 it('keeps the mouth shut for a room’s hum and opens it wide for a loud voice', () => {

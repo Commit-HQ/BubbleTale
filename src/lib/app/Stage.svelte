@@ -4,31 +4,76 @@
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { drawFront, frontOf, pictureBox } from '#lib/studio/cover.ts';
 	import { fit } from '#lib/studio/geometry.ts';
-	import { drawTalking, isMouth, normalize, type Point } from '#lib/studio/mouth.ts';
+	import {
+		drawTalking,
+		middleOf,
+		mouthAt,
+		moveEnd,
+		moveMouth,
+		newWidth,
+		onPicture,
+		partUnder,
+		type Mouth,
+		type Point
+	} from '#lib/studio/mouth.ts';
 	import { stickerAt } from '#lib/studio/stickers.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
+	import Loupe from './Loupe.svelte';
+	import MouthLines from './MouthLines.svelte';
 	import { voiceColours } from './ui.ts';
 
 	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
 	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
 	// page is the front cover: its picture on a board in the colour and pattern chosen, cut to its shape, with the
 	// stickers on it (cover.ts), which a finger drags while the cover is decorated, or taps to peel off. A page with
-	// several voices moves the mouth of the one heard. While a mouth is drawn, a finger drags a line across it, a
-	// hand shows how, and the mouths the page has show as lines in their voices' colours; a mouth can be as small as
-	// the finger draws it. Arrows at the top move the open page earlier or later in the story. Before the camera
-	// shows, a bear says what to do, in the largest words the studio shows, which are in the page as it loads.
-	let { studio, t }: { studio: Studio; t: Messages['app']['studio'] } = $props();
+	// several voices moves the mouth of the one heard. The page's mouths show as lines in their characters' colours:
+	// a finger moves one by its middle, or stretches and turns it by an end, and a tap on one plays its character.
+	// A character's button carried here from below shows where its mouth would go, a little above the finger, and a
+	// magnifying glass shows what's under the finger, however small the picture is. Arrows at the top move the open
+	// page earlier or later in the story. Before the camera shows, a bear says what to do, in the largest words the
+	// studio shows, which are in the page as it loads.
+	let {
+		studio,
+		t,
+		carrying,
+		landing = $bindable(),
+		onnotice,
+		clean = false
+	}: {
+		studio: Studio;
+		t: Messages['app']['studio'];
+		/** A character's button being carried from below: whose, and where it is in the window. */
+		carrying?: { at: number; where: Point };
+		/** Where the button carried would put its mouth if it were let go now. */
+		landing?: Mouth;
+		/** A tap on the picture away from every mouth, which a few words under it can explain. */
+		onnotice?: () => void;
+		/** The page alone, as it will look in the book: no lines, handles, or arrows over it. */
+		clean?: boolean;
+	} = $props();
+
+	/** How far above the finger a carried button puts its mouth, so the finger doesn't hide where it goes. */
+	const lift = 56;
 
 	let spaceWidth = $state(0);
 	let spaceHeight = $state(0);
 	let video = $state<HTMLVideoElement>();
 	let canvas = $state<HTMLCanvasElement>();
-	/** The line being drawn across a mouth, in the stage's pixels, and the finger drawing it. */
-	let draft = $state<{ a: Point; b: Point; pointer: number }>();
+	let layer = $state<HTMLDivElement>();
+	/** A finger on one of the page's mouths: whose, which part, where it started and is, and whether it moved. */
+	let grip = $state<{
+		pointer: number;
+		at: number;
+		part: 'a' | 'b' | 'line';
+		from: Point;
+		now: Point;
+		start: Mouth;
+		moved: boolean;
+	}>();
 	/** The sticker a finger holds on the front cover: its place among the stickers, where the finger first was and
 	 * how far it is from the sticker's middle, in the stage's pixels, and whether it has moved, which a tap hasn't. */
 	let holding: { at: number; pointer: number; from: Point; off: Point; moved: boolean } | undefined;
-	const decorating = $derived(studio.decorating && studio.onCover && !studio.drawingMouth);
+	const decorating = $derived(studio.decorating && studio.onCover);
 
 	const box = $derived(
 		studio.shape && spaceWidth && spaceHeight
@@ -37,6 +82,48 @@
 	);
 	const problem = $derived(studio.problem ? t.problems[studio.problem] : undefined);
 	const live = $derived(studio.view === 'camera');
+	/** Where the picture is on the stage: all of it, or the front cover's picture on its board. */
+	const area = $derived(
+		box
+			? studio.onCover
+				? pictureBox({ width: box.width, height: box.height })
+				: { x: 0, y: 0, width: box.width, height: box.height }
+			: undefined
+	);
+	const voices = $derived(studio.page?.voices ?? []);
+	/** Whether the page's mouths can be moved, which they can whenever a page shows and isn't being decorated. */
+	const editing = $derived(!live && !decorating && !clean && Boolean(studio.page));
+	/** A mouth as the finger holding it has moved it. */
+	const changed = $derived.by(() => {
+		if (!grip?.moved || !area) return undefined;
+		const { start, part, from, now } = grip;
+		const middle = middleOf(start, area);
+		const mouth =
+			part === 'line'
+				? moveMouth(start, { x: middle.x + now.x - from.x, y: middle.y + now.y - from.y }, area)
+				: moveEnd(start, part, now, area);
+		return { at: grip.at, mouth };
+	});
+	const mouths = $derived(
+		voices.map((voice, at) => (changed?.at === at ? changed.mouth : voice.mouth))
+	);
+	/** Where a carried button is over the stage, lifted above the finger. */
+	const drop = $derived.by(() => {
+		if (!carrying || !layer) return undefined;
+		const { left, top } = layer.getBoundingClientRect();
+		return { x: carrying.where.x - left, y: carrying.where.y - top - lift };
+	});
+
+	// Over the picture, a carried button's mouth goes where it is, as wide and turned as the character's was.
+	$effect(() => {
+		const old = carrying && voices[carrying.at]?.mouth;
+		landing =
+			carrying && drop && area && onPicture(drop, area)
+				? old
+					? moveMouth(old, drop, area)
+					: mouthAt(drop, newWidth(area), area)
+				: undefined;
+	});
 	/** A stage as small as a phone lying down gives it, where the arrows are smaller, to leave the page in view. */
 	const small = $derived(box ? Math.min(box.width, box.height) < 300 : false);
 	const moveButton = $derived(
@@ -50,7 +137,7 @@
 		if (studio.stream) void video.play().catch(() => {});
 	});
 
-	/** Draws the open page, its mouth as open as the voice is loud, and the line being drawn. */
+	/** Draws the open page, its mouth as open as the voice is loud. */
 	function draw() {
 		const picture = studio.picture;
 		if (!canvas || !box || !picture) return;
@@ -61,52 +148,10 @@
 		if (canvas.height !== height) canvas.height = height;
 		const context = canvas.getContext('2d')!;
 		const area = { x: 0, y: 0, width, height };
-		const mouth = studio.drawingMouth ? undefined : studio.activeMouth;
+		const mouth = studio.activeMouth;
 		const cover = studio.onCover ? studio.cover : undefined;
 		if (cover) drawFront(context, area, frontOf(area, cover), picture, mouth, studio.mouthOpen());
 		else drawTalking(context, picture, area, mouth, studio.mouthOpen());
-		if (studio.drawingMouth) {
-			const on = cover ? pictureBox(area) : area;
-			studio.page?.voices.forEach((voice, at) => {
-				if (!voice.mouth) return;
-				const chosen = at === studio.voiceAt;
-				context.save();
-				context.lineCap = 'round';
-				context.strokeStyle = voiceColours[at % voiceColours.length];
-				context.globalAlpha = chosen && draft ? 0.35 : chosen ? 1 : 0.7;
-				const from = {
-					x: on.x + voice.mouth.a.x * on.width,
-					y: on.y + voice.mouth.a.y * on.height
-				};
-				const to = { x: on.x + voice.mouth.b.x * on.width, y: on.y + voice.mouth.b.y * on.height };
-				// A small mouth's line is thinner, so it doesn't hide the face.
-				const long = Math.hypot(to.x - from.x, to.y - from.y) / ratio;
-				context.lineWidth = Math.min(chosen ? 9 : 6, Math.max(2.5, long * 0.3)) * ratio;
-				context.beginPath();
-				context.moveTo(from.x, from.y);
-				context.lineTo(to.x, to.y);
-				context.stroke();
-				context.restore();
-			});
-		}
-		if (draft) {
-			context.save();
-			context.lineCap = 'round';
-			// In the colour of the voice whose mouth it is.
-			context.strokeStyle = voiceColours[studio.voiceAt % voiceColours.length];
-			// Thinner for a small mouth, so the face under it shows while it's drawn.
-			const long = Math.hypot(draft.b.x - draft.a.x, draft.b.y - draft.a.y);
-			const thick = Math.min(18, Math.max(5, long * 0.4));
-			context.lineWidth = thick * ratio;
-			context.beginPath();
-			context.moveTo(draft.a.x * ratio, draft.a.y * ratio);
-			context.lineTo(draft.b.x * ratio, draft.b.y * ratio);
-			context.stroke();
-			context.strokeStyle = '#fff';
-			context.lineWidth = thick * 0.4 * ratio;
-			context.stroke();
-			context.restore();
-		}
 	}
 
 	// Drawn again whenever what's on it changes, and every frame while a voice is heard, for the mouth.
@@ -116,8 +161,6 @@
 			studio.page?.voices,
 			studio.voiceAt,
 			studio.speakingAt,
-			studio.drawingMouth,
-			draft,
 			box,
 			studio.view,
 			studio.onCover,
@@ -136,22 +179,17 @@
 		};
 	});
 
-	function point(event: PointerEvent): Point {
-		const rect = canvas!.getBoundingClientRect();
+	function point(event: PointerEvent, on: Element = canvas!): Point {
+		const rect = on.getBoundingClientRect();
 		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 	}
 
 	function down(event: PointerEvent) {
-		if (decorating) return hold(event);
-		if (!studio.drawingMouth || draft) return;
-		canvas!.setPointerCapture(event.pointerId);
-		const at = point(event);
-		draft = { a: at, b: at, pointer: event.pointerId };
+		if (decorating) hold(event);
 	}
 
 	function move(event: PointerEvent) {
-		if (holding?.pointer === event.pointerId) return drag(event);
-		if (draft?.pointer === event.pointerId) draft = { ...draft, b: point(event) };
+		if (holding?.pointer === event.pointerId) drag(event);
 	}
 
 	/** Takes hold of the sticker under the finger, if there is one. */
@@ -190,19 +228,40 @@
 	}
 
 	function up(event: PointerEvent) {
-		if (holding) return release(event);
-		if (draft?.pointer !== event.pointerId || !box) return;
-		const { a, b } = draft;
-		draft = undefined;
-		// On the front cover, the mouth is on the picture, which is smaller than the board.
-		const whole = { x: 0, y: 0, width: box.width, height: box.height };
-		const area = studio.onCover ? pictureBox(whole) : whole;
-		const share = (at: Point) => ({
-			x: Math.min(1, Math.max(0, (at.x - area.x) / area.width)),
-			y: Math.min(1, Math.max(0, (at.y - area.y) / area.height))
-		});
-		// A line the finger hardly moved for was a tap: the hand goes on showing what to do.
-		if (isMouth(a, b)) studio.setMouth(normalize({ a: share(a), b: share(b) }));
+		if (holding) release(event);
+	}
+
+	/** Takes hold of the end or the middle of the mouth under the finger, or says what to do away from them. */
+	function grab(event: PointerEvent) {
+		if (grip || studio.recording || !area || !layer || event.button > 0) return;
+		const at = point(event, layer);
+		const found = partUnder(
+			voices.map(({ mouth }) => mouth),
+			at,
+			area
+		);
+		const start = found && voices[found.at].mouth;
+		if (!found || !start) return onnotice?.();
+		layer.setPointerCapture(event.pointerId);
+		studio.stopHearing();
+		grip = { pointer: event.pointerId, ...found, from: at, now: at, start, moved: false };
+	}
+
+	function slide(event: PointerEvent) {
+		if (grip?.pointer !== event.pointerId || !layer) return;
+		grip.now = point(event, layer);
+		if (Math.hypot(grip.now.x - grip.from.x, grip.now.y - grip.from.y) > 6) grip.moved = true;
+	}
+
+	/** Keeps a mouth where it was moved to; a tap on one plays its character instead. */
+	function letGo(event: PointerEvent, cancelled = false) {
+		if (grip?.pointer !== event.pointerId) return;
+		const { at, moved } = grip;
+		const mouth = changed?.mouth;
+		grip = undefined;
+		if (cancelled) return;
+		if (moved && mouth) studio.placeMouth(at, mouth, t);
+		else studio.chooseVoice(at);
 	}
 </script>
 
@@ -237,20 +296,52 @@
 
 		<canvas
 			bind:this={canvas}
-			class="absolute inset-0 size-full {live ? 'invisible' : ''} {studio.drawingMouth
-				? 'cursor-crosshair touch-none'
-				: decorating
-					? 'touch-none'
-					: ''}"
+			class="absolute inset-0 size-full {live ? 'invisible' : ''} {decorating ? 'touch-none' : ''}"
 			aria-hidden="true"
 			onpointerdown={down}
 			onpointermove={move}
 			onpointerup={up}
-			onpointercancel={(event) => {
-				draft = undefined;
-				release(event, true);
-			}}
+			onpointercancel={(event) => release(event, true)}
 		></canvas>
+
+		{#if editing && area}
+			<div
+				bind:this={layer}
+				class="absolute inset-0 touch-none select-none"
+				role="presentation"
+				onpointerdown={grab}
+				onpointermove={slide}
+				onpointerup={(event) => letGo(event)}
+				onpointercancel={(event) => letGo(event, true)}
+			>
+				<MouthLines
+					{mouths}
+					{area}
+					chosen={changed?.at ?? (studio.voiceAt < voices.length ? studio.voiceAt : -1)}
+					hide={studio.speakingAt ?? (studio.recording ? studio.voiceAt : undefined)}
+					landing={landing && carrying ? { mouth: landing, at: carrying.at } : undefined}
+				/>
+				{#if studio.picture && grip && changed}
+					<Loupe
+						picture={studio.picture}
+						{area}
+						at={grip.now}
+						lines={[
+							{ mouth: changed.mouth, colour: voiceColours[changed.at % voiceColours.length] }
+						]}
+					/>
+				{:else if studio.picture && carrying && drop}
+					<Loupe
+						picture={studio.picture}
+						{area}
+						at={drop}
+						lines={landing
+							? [{ mouth: landing, colour: voiceColours[carrying.at % voiceColours.length] }]
+							: []}
+					/>
+				{/if}
+			</div>
+		{/if}
 
 		{#if studio.shots}
 			{#key studio.shots}
@@ -258,7 +349,7 @@
 			{/key}
 		{/if}
 
-		{#if !live && !studio.drawingMouth && !studio.decorating && studio.pages.length > 1}
+		{#if !live && !studio.decorating && !clean && studio.pages.length > 1}
 			<!-- Dragging in the strip, for one press or a keyboard, as in BubbleCam. At either end of the story an
 			arrow stays in reach, dimmed, so the focus isn't lost with it. Moved first, a page is the cover. -->
 			<div
@@ -290,21 +381,6 @@
 				>
 					<Icon name="arrowRight" class={small ? 'size-5' : 'size-6'} />
 				</button>
-			</div>
-		{/if}
-
-		{#if !live && studio.drawingMouth && !draft}
-			<!-- Without words: a finger that shows how to draw a line across a mouth. -->
-			<div class="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
-				<div class="relative h-24 w-[min(60%,20rem)]">
-					<span class="trail absolute top-1/2 left-0 h-2 -translate-y-1/2 rounded-full bg-white/85"
-					></span>
-					<span
-						class="finger absolute top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-sun text-ink shadow-xl"
-					>
-						<Icon name="hand" class="size-9" />
-					</span>
-				</div>
 			</div>
 		{/if}
 	</div>
@@ -354,63 +430,10 @@
 			opacity: 0;
 		}
 	}
-	.finger {
-		animation: swipe 2.2s ease-in-out infinite;
-	}
-	.trail {
-		animation: trail 2.2s ease-in-out infinite;
-	}
-	@keyframes swipe {
-		0%,
-		15% {
-			left: 0;
-			opacity: 0;
-		}
-		25% {
-			opacity: 1;
-		}
-		70% {
-			left: 100%;
-			opacity: 1;
-		}
-		90%,
-		100% {
-			left: 100%;
-			opacity: 0;
-		}
-	}
-	@keyframes trail {
-		0%,
-		20% {
-			width: 0;
-			opacity: 0;
-		}
-		25% {
-			opacity: 1;
-		}
-		70% {
-			width: 100%;
-			opacity: 1;
-		}
-		90%,
-		100% {
-			width: 100%;
-			opacity: 0;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		.flash {
 			animation: none;
 			opacity: 0;
-		}
-		.finger {
-			animation: none;
-			left: 50%;
-		}
-		.trail {
-			animation: none;
-			width: 100%;
-			opacity: 0.6;
 		}
 	}
 </style>

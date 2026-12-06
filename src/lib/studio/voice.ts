@@ -1,4 +1,4 @@
-// What a child says on a page: one recording, made while the talk button is held, kept in whatever sound file
+// What a child says on a page: one recording, made while a character's button is held, kept in whatever sound file
 // the browser's recorder writes, which the same browser can always play back and put into a video. The
 // microphone is on only while the button is held. Browser-only, but for laying the pages' voices along a story,
 // which is plain arithmetic.

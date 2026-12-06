@@ -1,7 +1,8 @@
 // The studio's state: the story being made, its pages, which one is open, and whether the camera is taking a
-// new page or a page is looked at, told, and given a mouth. A page can have a few voices, characters that talk one
-// after another, each with its own mouth: one of them is chosen, and the talk button and the mouth are its. The first page is the book's front cover, whose
-// colour, pattern, picture's shape, and stickers are chosen here too. The camera, the microphone, and the files on the
+// new page or a page is looked at, told, and given mouths. A page can have a few voices, characters that talk one
+// after another, each with its own button and mouth: a button dragged onto the picture puts its mouth there, and
+// held, records its voice. The first page is the book's front cover, whose colour, pattern, picture's shape, and
+// stickers are chosen here too. The camera, the microphone, and the files on the
 // device are each their own module; this joins them up for the page (src/routes/(app)/[[locale=locale]]/story).
 // Browser-only.
 
@@ -95,7 +96,7 @@ export class Studio {
 
 	/** The open page's picture, decoded, for the stage. */
 	picture = $state<ImageBitmap | HTMLCanvasElement>();
-	/** Whether the talk button is held and the microphone records, and what went wrong with it. */
+	/** Whether a character's button is held and the microphone records, and what went wrong with it. */
 	recording = $state(false);
 	voiceProblem = $state<CameraProblem>();
 	/** Which of the open page's voices is chosen, by its place; one past the last is a new voice, not yet told. */
@@ -103,8 +104,6 @@ export class Studio {
 	/** Whether the open page's voices are playing, and which one is heard now. */
 	speaking = $state(false);
 	speakingAt = $state<number>();
-	/** Whether a finger is to draw the open page's mouth. */
-	drawingMouth = $state(false);
 	/** Whether the front cover is being decorated. */
 	decorating = $state(false);
 	/** Words for a screen reader about what just happened. */
@@ -121,7 +120,7 @@ export class Studio {
 	#pictures = new Map<string, ImageBitmap>();
 	#recorder: VoiceRecorder | undefined;
 	#listening: { loudness: () => number; close: () => void } | undefined;
-	/** Whether the talk button was let go before the microphone had opened. */
+	/** Whether the button was let go before the microphone had opened. */
 	#released = false;
 	#voice: Speaking | undefined;
 	/** Each hearing of a page's voices takes a new number, and stopping it does too. */
@@ -259,7 +258,6 @@ export class Studio {
 	newPage() {
 		this.#stopVoice();
 		this.voiceAt = 0;
-		this.drawingMouth = false;
 		this.decorating = false;
 		this.retaking = false;
 		this.view = 'camera';
@@ -268,7 +266,6 @@ export class Studio {
 	/** The camera, to take the open page's picture again. */
 	retake() {
 		this.#stopVoice();
-		this.drawingMouth = false;
 		this.decorating = false;
 		this.retaking = true;
 		this.view = 'camera';
@@ -286,7 +283,6 @@ export class Studio {
 		if (index < 0 || index >= this.pages.length) return;
 		this.#stopVoice();
 		this.voiceAt = 0;
-		this.drawingMouth = false;
 		this.decorating = false;
 		this.index = index;
 		this.view = 'page';
@@ -382,18 +378,36 @@ export class Studio {
 		const page = this.page;
 		if (!page || at < 0 || at >= page.voices.length || this.recording) return;
 		this.#stopVoice();
-		this.drawingMouth = false;
 		this.voiceAt = at;
 		if (page.voices[at].sound) void this.hear(at);
 	}
 
-	/** Chooses a new voice for the open page, for another character to talk, while there's room for one. */
-	addVoice() {
+	/**
+	 * Puts the mouth of the voice at `at` where its button was dragged, or a new voice's, for `at` one past the
+	 * last, while there's room for one. Says whether it could.
+	 */
+	placeMouth(at: number, mouth: Mouth, locale: { mouthPlaced: string }) {
+		if (!this.#choose(at)) return false;
+		this.setMouth(mouth);
+		this.announcement = locale.mouthPlaced;
+		return true;
+	}
+
+	/** Records the voice at `at` while its button is held, or a new voice's, for `at` one past the last. */
+	talkAs(at: number) {
+		if (!this.#choose(at)) return false;
+		void this.startTalking();
+		return true;
+	}
+
+	/** Chooses the voice at `at`, or a new one while there's room, without playing it. */
+	#choose(at: number) {
 		const page = this.page;
-		if (!page || page.voices.length >= mostVoices || this.recording) return;
+		if (!page || at < 0 || this.recording) return false;
+		if (at >= page.voices.length && page.voices.length >= mostVoices) return false;
 		this.#stopVoice();
-		this.drawingMouth = false;
-		this.voiceAt = page.voices.length;
+		this.voiceAt = Math.min(at, page.voices.length);
+		return true;
 	}
 
 	/** Whether the open page has room for another voice. */
@@ -420,7 +434,7 @@ export class Studio {
 		this.voiceAt = at < 0 ? Math.max(0, Math.min(this.voiceAt, voices.length - 1)) : at;
 	}
 
-	/** The talk button is pressed: the microphone opens and records until it's let go. */
+	/** A character's button is held: the microphone opens and records until it's let go. */
 	async startTalking() {
 		if (!this.page || this.recording) return;
 		wake();
@@ -446,20 +460,26 @@ export class Studio {
 		}
 	}
 
-	/** The talk button is let go: what was said becomes the chosen voice, and plays back. */
-	async stopTalking(locale: { told: (index: number) => string; coverTold: string }) {
+	/**
+	 * The button is let go: what was said becomes the chosen voice, and plays back. Says whether it was told, or
+	 * too short to be, or nothing was recording.
+	 */
+	async stopTalking(locale: {
+		told: (index: number) => string;
+		coverTold: string;
+	}): Promise<'told' | 'short' | undefined> {
 		this.#released = true;
-		if (!this.recording) return;
+		if (!this.recording) return undefined;
 		const telling = this.#telling;
 		const at = this.index;
 		const sound = await this.#endRecording(true);
-		if (!sound || !telling) return;
+		if (!sound || !telling) return 'short';
 		const decoded = await decodeVoice(sound);
-		if (!decoded || decoded.duration < shortestVoice) return;
+		if (!decoded || decoded.duration < shortestVoice) return 'short';
 		const seconds = decoded.duration;
 		this.#heard.set(telling.voice, decoded);
 		const index = this.pages.findIndex(({ page }) => page.id === telling.page);
-		if (index < 0 || !this.story) return;
+		if (index < 0 || !this.story) return undefined;
 		const page = this.pages[index].page;
 		const voices = withVoice(page.voices, telling.voice, (voice) => ({ ...voice, sound, seconds }));
 		this.pages[index] = { ...this.pages[index], page: { ...page, voices } };
@@ -469,12 +489,13 @@ export class Studio {
 			if (saved) this.story = saved;
 		});
 		this.announcement = at ? locale.told(at) : locale.coverTold;
-		if (this.page?.id !== page.id) return;
+		if (this.page?.id !== page.id) return 'told';
 		const told = voices.findIndex((voice) => voice.id === telling.voice);
 		if (told >= 0) {
 			this.voiceAt = told;
 			void this.hear(told);
 		}
+		return 'told';
 	}
 
 	async #endRecording(keep: boolean) {
@@ -524,6 +545,11 @@ export class Studio {
 		this.speakingAt = undefined;
 	}
 
+	/** Stops the page's voices playing. */
+	stopHearing() {
+		this.#stopVoice();
+	}
+
 	#stopVoice() {
 		this.#hearing++;
 		this.#voice?.stop();
@@ -539,7 +565,7 @@ export class Studio {
 		return 0;
 	}
 
-	/** How loud the microphone is now, for the ring around the talk button. */
+	/** How loud the microphone is now, for the ring around the button held. */
 	loudness() {
 		return this.#listening?.loudness() ?? 0;
 	}
@@ -547,7 +573,8 @@ export class Studio {
 	/** Gives the chosen voice the mouth just drawn, or takes it away with none, and plays the voice with it. */
 	setMouth(mouth: Mouth | undefined) {
 		if (!this.page) return;
-		this.drawingMouth = false;
+		// A plain copy: one made from the page's state can't be kept in the device's store as it is.
+		mouth = mouth && $state.snapshot(mouth);
 		this.#changeVoice(
 			({ mouth: _, ...voice }) => (mouth ? { ...voice, mouth } : voice.sound ? voice : undefined),
 			(story, page, voice) => setMouth(story, page, voice, mouth)
@@ -559,7 +586,6 @@ export class Studio {
 	removeVoice() {
 		if (!this.voice) return;
 		this.#stopVoice();
-		this.drawingMouth = false;
 		this.#changeVoice(
 			() => undefined,
 			(story, page, voice) => removeVoice(story, page, voice)
@@ -659,7 +685,6 @@ export class Studio {
 		const page = this.page;
 		if (!page || !this.story) return;
 		this.#stopVoice();
-		this.drawingMouth = false;
 		this.decorating = false;
 		pop();
 		const at = this.index;

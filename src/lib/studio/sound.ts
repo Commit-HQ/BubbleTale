@@ -105,7 +105,7 @@ export function speak(voice: AudioBuffer): Speaking {
 }
 
 /**
- * How loud a microphone is, from 0 to 1, for the ring around the talk button and a mouth that talks along. The
+ * How loud a microphone is, from 0 to 1, for the ring around a character's button and a mouth that talks along. The
  * microphone is only measured: nothing it hears is played.
  */
 export function listenTo(stream: MediaStream) {

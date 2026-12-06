@@ -12,8 +12,8 @@ import type { Cover } from './cover.ts';
 import type { Mouth } from './mouth.ts';
 
 /**
- * One of the characters that talk on a page: what was said, recorded while the talk button was held, and the
- * line across the mouth that says it (mouth.ts). A voice may have its mouth before it's told.
+ * One of the characters that talk on a page: what was said, recorded while its button was held, and the line
+ * across the mouth that says it (mouth.ts). A voice may have its mouth before it's told, and a narrator's none.
  */
 export type Voice = {
 	/** The voice's own ID, which stays when it's told again. */

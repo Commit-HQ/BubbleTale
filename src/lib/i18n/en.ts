@@ -53,7 +53,7 @@ export const en = {
 			},
 			{
 				title: 'The microphone',
-				copy: 'BubbleTale uses the microphone only while the button for telling a page is held down. The browser may ask to allow it together with the camera, so telling isn’t interrupted later. What is recorded stays on the device, with the page.'
+				copy: 'BubbleTale uses the microphone only while a character’s round button is held down. The browser may ask to allow it together with the camera, so telling isn’t interrupted later. What is recorded stays on the device, with the page.'
 			},
 			{
 				title: 'No accounts, cookies, or tracking',
@@ -83,7 +83,7 @@ export const en = {
 			title: 'My stories',
 			new: 'New story',
 			intro:
-				'Draw a picture, snap it, then hold the yellow button and tell what happens. Page by page, it becomes a book. Stories stay on this device, so save the ones you love as videos.',
+				'Draw a picture, snap it, then drag a round button onto a mouth and hold it to tell what happens. Page by page, it becomes a book. Stories stay on this device, so save the ones you love as videos.',
 			pages,
 			/** A story's card, for screen readers: when it was made and how long it is. */
 			open: (when: string, count: number, voiced: number) =>
@@ -160,6 +160,7 @@ export const en = {
 			back: 'My stories',
 			shutter: 'Snap the page',
 			newPage: 'Snap a new page',
+			newPageShort: 'New page',
 			cancel: 'Back to the page',
 			flip: 'Switch camera',
 			read: 'Read the book',
@@ -168,30 +169,57 @@ export const en = {
 			hints: {
 				first: 'Draw the cover of your story, then snap it with the red button!',
 				cover:
-					'This is your book’s cover. Hold the yellow button and say what your story is called!',
+					'This is your book’s cover. Hold the dashed circle and say what your story is called!',
 				afterCover: 'Now snap the first page of your story!',
-				talk: 'Now hold the yellow button and tell what happens.',
+				talk: 'Drag a circle onto a character’s mouth, then hold it and talk. Or just hold it and tell what happens.',
+				placed: 'Now hold that character’s circle and say what they say.',
+				dragging: 'Let go of it on a character’s mouth.',
+				talking: 'Talk! Let go when you’re done.',
 				next: 'Snap the next page, or read your book!',
 				retake: 'Snap this page again.',
-				retakeCover: 'Snap the cover again.',
-				newVoice: 'Now someone else can talk: hold the button and say what they say!'
+				retakeCover: 'Snap the cover again.'
 			},
-			talk: 'Hold and tell',
-			talkAgain: 'Hold and tell it again',
 			listening: 'Listening…',
 			hear: 'Listen to this page',
+			hearShort: 'Listen',
 			stopHearing: 'Stop',
-			mouth: 'Draw a mouth that talks',
-			mouthHint: 'Draw a line across the mouth with your finger',
-			mouthRemove: 'Take the mouth away',
-			mouthDone: 'Done',
-			/** A page's voices: the characters that talk on it, one after another, each with its own mouth. */
+			/** The page alone, filling the screen as it will in the book, its characters talking. */
+			watch: 'Watch',
+			watchLong: 'Watch the page with nothing over it',
+			watchBack: 'Back to the page',
+			earlier: 'Previous page',
+			later: 'Next page',
+			/** The open page's characters, one row each, in the order they talk, beside the page. */
+			conversation: 'Who says what',
+			character: (index: number) => `Character ${index}`,
+			narrator: 'Narrator',
+			untold: 'Hasn’t said anything yet: hold the circle and talk',
+			someoneNew: 'Someone new',
+			someoneNewHint: 'Drag the circle onto a mouth, or hold it and talk',
+			seconds: (seconds: number) => `${seconds} s`,
+			hearVoice: (name: string) => `Listen: ${name}`,
+			pageTools: 'This page',
+			/**
+			 * A page's voices: the characters that talk on it, one after another, each with its own circle, which is
+			 * dragged onto the character's mouth and held to talk.
+			 */
 			voices: 'Who talks',
-			voice: (index: number, told: boolean) => `Voice ${index}${told ? '' : ', not told yet'}`,
-			addVoice: 'Someone else talks',
-			removeVoice: 'Delete this voice',
-			removeVoiceTitle: 'Delete this voice?',
-			removeVoiceCopy: 'What it said, and its mouth, go with it. The page’s other voices stay.',
+			voice: (name: string, told: boolean) =>
+				`${name}${told ? '' : ', not told yet'}: hold and talk, or drag onto a mouth`,
+			addVoice: 'Someone new: drag onto a mouth, or hold and talk',
+			mouthPlaced: 'The mouth is in place',
+			/** Shown for a moment under the picture, after a tap that does nothing. */
+			notices: {
+				hold: 'Hold the circle while you talk',
+				drag: 'Drag the circle onto a character’s mouth',
+				picture: 'Drag a circle from below onto a character’s mouth',
+				full: 'Four characters at most can talk on a page',
+				short: 'Hold it a little longer, while you talk'
+			},
+			removeVoice: (name: string) => `Delete: ${name}`,
+			removeVoiceTitle: 'Delete this character?',
+			removeVoiceCopy:
+				'What they said, and their mouth, go with them. The page’s other characters stay.',
 			removeVoiceConfirm: 'Delete',
 			keepVoice: 'Keep it',
 			/**
