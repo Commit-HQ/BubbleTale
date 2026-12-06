@@ -53,9 +53,11 @@
 	/** How far a finger moves before a press is a drag. */
 	const dragFrom = 10;
 
+	/** A finger on a button, which knows the button by its voice's ID, or "new" for the dashed one: a voice told
+	 * meanwhile can take the dashed button's place, and a page opened meanwhile can take the voice away. */
 	type Press = {
 		pointer: number;
-		at: number;
+		key: string;
 		from: Point;
 		where: Point;
 		mode: 'wait' | 'talk' | 'carry';
@@ -70,9 +72,20 @@
 		...voices.map((voice, at) => ({ at, voice, fresh: false })),
 		...(room ? [{ at: voices.length, voice: undefined, fresh: true }] : [])
 	]);
+	/** Where the button a finger is on is now, or -1 if it's gone. */
+	const indexOf = (key: string) =>
+		key === 'new' ? voices.length : voices.findIndex((voice) => voice.id === key);
+	const pressed = $derived(press ? indexOf(press.key) : -1);
 	const talking = $derived(
-		press?.mode === 'talk' ? press.at : keyed !== undefined && recording ? keyed : undefined
+		press?.mode === 'talk' ? pressed : keyed !== undefined && recording ? keyed : undefined
 	);
+
+	// A button whose voice has gone, as another page opened, lets go of the finger on it, which it won't hear lift;
+	// so do the buttons when they go, as the camera opens or the page is watched.
+	$effect(() => {
+		if (press && pressed < 0) cancel();
+	});
+	$effect(() => () => finish(true));
 
 	// The ring follows the voice every frame while a button talks.
 	$effect(() => {
@@ -84,18 +97,21 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
-	function down(event: PointerEvent, at: number) {
+	function down(event: PointerEvent, key: string) {
 		if (press || recording || event.button > 0) return;
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		// The tap readies the sound, which a voice played back after the hold needs on iPad and iPhone.
 		wake();
 		const from = { x: event.clientX, y: event.clientY };
-		press = { pointer: event.pointerId, at, from, where: from, mode: 'wait' };
+		press = { pointer: event.pointerId, key, from, where: from, mode: 'wait' };
+		// The finger is heard lifting wherever it is, even if its button has gone meanwhile.
+		addEventListener('pointerup', lifted);
+		addEventListener('pointercancel', lifted);
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			if (press?.mode !== 'wait') return;
 			press.mode = 'talk';
-			ontalk(press.at);
+			ontalk(indexOf(press.key));
 		}, holdFor);
 	}
 
@@ -107,20 +123,44 @@
 			clearTimeout(timer);
 			press.mode = 'carry';
 		}
-		if (press.mode === 'carry') oncarry(press.at, press.where);
+		if (press.mode === 'carry') oncarry(indexOf(press.key), press.where);
+	}
+
+	function lifted(event: PointerEvent) {
+		up(event, event.type === 'pointercancel');
 	}
 
 	function up(event: PointerEvent, cancelled = false) {
 		if (press?.pointer !== event.pointerId) return;
+		finish(cancelled);
+	}
+
+	/** Lets go of the button: a voice told stops, a button carried drops, a tap plays. */
+	function finish(cancelled: boolean) {
+		if (!press) return;
 		clearTimeout(timer);
-		const { mode, at } = press;
+		removeEventListener('pointerup', lifted);
+		removeEventListener('pointercancel', lifted);
+		const { mode, key } = press;
+		const at = indexOf(key);
 		press = undefined;
 		if (mode === 'talk') return onstop();
 		if (mode === 'carry') {
-			if (!cancelled) ondrop(at);
+			if (!cancelled && at >= 0) ondrop(at);
 			return oncarry(at, undefined);
 		}
-		if (!cancelled) ontap(at);
+		if (!cancelled && at >= 0) ontap(at);
+	}
+
+	function cancel() {
+		finish(true);
+	}
+
+	/** Focus leaving a button held with a key stops its voice, since the key's lifting goes elsewhere. */
+	function blur(at: number) {
+		if (keyed !== at) return;
+		keyed = undefined;
+		onstop();
 	}
 
 	function key(event: KeyboardEvent, at: number, down: boolean) {
@@ -147,7 +187,7 @@
 					? 'border-[3px] border-dashed border-white/70 bg-white/10 text-white'
 					: 'text-night ring-white'} {at === chosen && !fresh ? 'ring-4' : ''} {now
 					? 'scale-110 bg-coral! text-white'
-					: ''} {speaking === at ? 'scale-110' : ''} {press?.at === at && press.mode === 'carry'
+					: ''} {speaking === at ? 'scale-110' : ''} {pressed === at && press?.mode === 'carry'
 					? 'opacity-30'
 					: ''}"
 				style:background-color={fresh ? undefined : colour(at)}
@@ -156,12 +196,13 @@
 					: t.voice(voice.mouth ? t.character(at + 1) : t.narrator, Boolean(voice.sound))}
 				aria-pressed={fresh ? undefined : at === chosen}
 				disabled={recording && !now}
-				onpointerdown={(event) => down(event, at)}
+				onpointerdown={(event) => down(event, voice?.id ?? 'new')}
 				onpointermove={move}
 				onpointerup={(event) => up(event)}
 				onpointercancel={(event) => up(event, true)}
 				onkeydown={(event) => key(event, at, true)}
 				onkeyup={(event) => key(event, at, false)}
+				onblur={() => blur(at)}
 				oncontextmenu={(event) => event.preventDefault()}
 			>
 				{#if now}
@@ -199,7 +240,7 @@
 		class="pointer-events-none fixed z-50 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-night opacity-80 shadow-2xl ring-4 ring-white"
 		style:left="{press.where.x}px"
 		style:top="{press.where.y}px"
-		style:background-color={colour(press.at)}
+		style:background-color={colour(pressed)}
 		aria-hidden="true"
 	>
 		<Icon name="smile" class="size-7" />

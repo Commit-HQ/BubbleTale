@@ -58,14 +58,21 @@ export function middleOf(mouth: Mouth, box: Box): Point {
 	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-/** A mouth as wide and turned as `mouth`, moved so its middle is at `centre` on the screen. */
+/**
+ * A mouth as wide and turned as `mouth`, moved so its middle is at `centre` on the screen, as near as it can be
+ * while all of it stays on the picture: it stops at the edge rather than shrinking against it.
+ */
 export function moveMouth(mouth: Mouth, centre: Point, box: Box): Mouth {
 	const a = toScreen(mouth.a, box);
 	const b = toScreen(mouth.b, box);
 	const half = { x: (b.x - a.x) / 2, y: (b.y - a.y) / 2 };
+	const within = (at: number, from: number, size: number, reach: number) =>
+		Math.max(from + reach, Math.min(from + size - reach, at));
+	const x = within(centre.x, box.x, box.width, Math.abs(half.x));
+	const y = within(centre.y, box.y, box.height, Math.abs(half.y));
 	return {
-		a: toShare({ x: centre.x - half.x, y: centre.y - half.y }, box),
-		b: toShare({ x: centre.x + half.x, y: centre.y + half.y }, box)
+		a: toShare({ x: x - half.x, y: y - half.y }, box),
+		b: toShare({ x: x + half.x, y: y + half.y }, box)
 	};
 }
 

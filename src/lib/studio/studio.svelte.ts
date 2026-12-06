@@ -122,6 +122,10 @@ export class Studio {
 	#listening: { loudness: () => number; close: () => void } | undefined;
 	/** Whether the button was let go before the microphone had opened. */
 	#released = false;
+	/** Each press that opens the microphone takes a new number, so a stream that opens too late is let go. */
+	#talking = 0;
+	/** The last voice being finished after its button was let go, which `settled` waits for. */
+	#finishing: Promise<unknown> = Promise.resolve();
 	#voice: Speaking | undefined;
 	/** Each hearing of a page's voices takes a new number, and stopping it does too. */
 	#hearing = 0;
@@ -442,12 +446,14 @@ export class Studio {
 		this.#telling = { page: this.page.id, voice: this.voice?.id ?? crypto.randomUUID() };
 		this.voiceProblem = undefined;
 		this.#released = false;
+		const attempt = ++this.#talking;
 		listen(true);
 		try {
 			const stream = await openMicrophone();
-			if (this.#released) {
+			// Let go before it opened, or pressed again meanwhile: this stream isn't needed.
+			if (this.#released || attempt !== this.#talking) {
 				for (const track of stream.getTracks()) track.stop();
-				listen(false);
+				if (attempt === this.#talking) listen(false);
 				return;
 			}
 			this.#recorder = new VoiceRecorder(stream);
@@ -470,8 +476,19 @@ export class Studio {
 	}): Promise<'told' | 'short' | undefined> {
 		this.#released = true;
 		if (!this.recording) return undefined;
+		const finishing = this.#finish(locale);
+		this.#finishing = finishing;
+		return finishing;
+	}
+
+	async #finish(locale: {
+		told: (index: number) => string;
+		coverTold: string;
+	}): Promise<'told' | 'short' | undefined> {
 		const telling = this.#telling;
 		const at = this.index;
+		// What plays meanwhile, or a stop, such as the book opening, takes a new number: the voice then isn't heard.
+		const hearing = this.#hearing;
 		const sound = await this.#endRecording(true);
 		if (!sound || !telling) return 'short';
 		const decoded = await decodeVoice(sound);
@@ -493,7 +510,7 @@ export class Studio {
 		const told = voices.findIndex((voice) => voice.id === telling.voice);
 		if (told >= 0) {
 			this.voiceAt = told;
-			void this.hear(told);
+			if (hearing === this.#hearing) void this.hear(told);
 		}
 		return 'told';
 	}
@@ -710,6 +727,8 @@ export class Studio {
 
 	/** Settles once every change made so far has been written, for reading the story back whole. */
 	async settled() {
+		// A voice being finished is written once it's decoded, so the book and the video wait for it too.
+		await this.#finishing.catch(() => undefined);
 		await this.#writes;
 		return this.story;
 	}

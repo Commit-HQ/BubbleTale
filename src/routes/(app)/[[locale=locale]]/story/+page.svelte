@@ -136,7 +136,10 @@
 	/** The page alone, filling the screen, its characters talking; or back to making it. */
 	function watch(on: boolean) {
 		watching = on;
-		if (!on) return studio.stopHearing();
+		// A button carried to a mouth is let go: the page it was carried over is gone.
+		carrying = undefined;
+		studio.stopHearing();
+		if (!on) return;
 		wake();
 		studio.decorating = false;
 		if (pageTold) void studio.hear();
@@ -153,6 +156,8 @@
 		const to = studio.index + by;
 		if (!studio.pages[to]) return;
 		await studio.select(to);
+		// From its start: a quicker turn may have started the page already, and `hear` alone would stop it.
+		studio.stopHearing();
 		if (pageTold) void studio.hear();
 	}
 
@@ -162,8 +167,10 @@
 		studio.newPage();
 	}
 
+	/** The book, which reads itself: the page's voices playing in the studio stop first, or they'd talk over it. */
 	async function read() {
 		wake();
+		studio.stopHearing();
 		reading = await studio.settled();
 	}
 
@@ -176,6 +183,7 @@
 
 	async function make() {
 		asking = false;
+		studio.stopHearing();
 		saving = await studio.settled();
 	}
 

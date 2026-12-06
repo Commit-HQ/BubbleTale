@@ -40,6 +40,12 @@ it('moves a mouth whole, and stretches it by an end, turning it around past the 
 	expect(middleOf(moved, box).x).toBeCloseTo(200);
 	expect(middleOf(moved, box).y).toBeCloseTo(100);
 	expect(moved.b.x - moved.a.x).toBeCloseTo(0.2);
+	// Moved past the picture's edge, it stops there, as wide as it was.
+	const edge = moveMouth(mouth, { x: 90, y: 260 }, box);
+	expect(edge.a.x).toBeCloseTo(0);
+	expect(edge.b.x - edge.a.x).toBeCloseTo(0.2);
+	expect(edge.b.y).toBeCloseTo(1);
+	expect(edge.b.y - edge.a.y).toBeCloseTo(0.1);
 	expect(moveEnd(mouth, 'b', { x: 140, y: 150 }, box)).toEqual({
 		a: { x: 0.1, y: 0.5 },
 		b: { x: 0.4, y: 0.5 }

@@ -64,6 +64,8 @@
 	let grip = $state<{
 		pointer: number;
 		at: number;
+		/** The voice's ID, so a mouth let go after another page opened isn't put on that page. */
+		id: string;
 		part: 'a' | 'b' | 'line';
 		from: Point;
 		now: Point;
@@ -93,6 +95,10 @@
 	const voices = $derived(studio.page?.voices ?? []);
 	/** Whether the page's mouths can be moved, which they can whenever a page shows and isn't being decorated. */
 	const editing = $derived(!live && !decorating && !clean && Boolean(studio.page));
+	// A mouth held as the layer goes, for the camera or the cover's decorating, is let go where it was.
+	$effect(() => {
+		if (!editing) grip = undefined;
+	});
 	/** A mouth as the finger holding it has moved it. */
 	const changed = $derived.by(() => {
 		if (!grip?.moved || !area) return undefined;
@@ -244,7 +250,8 @@
 		if (!found || !start) return onnotice?.();
 		layer.setPointerCapture(event.pointerId);
 		studio.stopHearing();
-		grip = { pointer: event.pointerId, ...found, from: at, now: at, start, moved: false };
+		const id = voices[found.at].id;
+		grip = { pointer: event.pointerId, ...found, id, from: at, now: at, start, moved: false };
 	}
 
 	function slide(event: PointerEvent) {
@@ -256,10 +263,10 @@
 	/** Keeps a mouth where it was moved to; a tap on one plays its character instead. */
 	function letGo(event: PointerEvent, cancelled = false) {
 		if (grip?.pointer !== event.pointerId) return;
-		const { at, moved } = grip;
+		const { at, moved, id } = grip;
 		const mouth = changed?.mouth;
 		grip = undefined;
-		if (cancelled) return;
+		if (cancelled || voices[at]?.id !== id) return;
 		if (moved && mouth) studio.placeMouth(at, mouth, t);
 		else studio.chooseVoice(at);
 	}

@@ -96,6 +96,8 @@
 	/** Where the book is on its way to `shift`, in pixels. */
 	let moved = $state(0);
 	let moving = 0;
+	/** Whether the book has been closed and is going, so nothing moves it any more. */
+	let gone = false;
 
 	/**
 	 * Moves the book to `to`. LeafThrough fits its canvas to the part of the book that's on the screen when it lays
@@ -104,6 +106,7 @@
 	 */
 	function move(to: number) {
 		cancelAnimationFrame(moving);
+		if (gone) return;
 		const from = moved;
 		const start = performance.now();
 		const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
@@ -127,7 +130,7 @@
 			}
 			if (to === moved) return;
 			if (to === 0) return move(0);
-			void landed().then(() => move(shift));
+			void landed().then(() => !gone && move(shift));
 		});
 	});
 
@@ -367,13 +370,15 @@
 			const next = layoutFor(story, landscape.matches);
 			if (next === layout) return;
 			const at = first ?? 0;
+			// A book closed on its back cover stays closed on it, at its end.
+			const onBack = shown.some((sheet) => sheets[sheet]?.kind === 'back');
 			layout = next;
 			sheets = sheetsFor(count, layout);
 			if (!magazine) return;
 			hush();
 			magazine.update({ pages: sheets.map(source) });
-			magazine.goTo(sheetOf(sheets, at));
-			if (playing) void read();
+			magazine.goTo(onBack ? sheets.length - 1 : sheetOf(sheets, at));
+			if (playing && !onBack) void read();
 		};
 		landscape.addEventListener('change', turn);
 		const measure = () => {
@@ -483,6 +488,7 @@
 
 		return () => {
 			closed = true;
+			gone = true;
 			landscape.removeEventListener('change', turn);
 			cancelAnimationFrame(moving);
 			sizes.disconnect();
