@@ -5,7 +5,9 @@
 	import {
 		atEnd,
 		bookBox,
+		closedShift,
 		layoutFor,
+		pageWidth,
 		sheetOf,
 		sheetsFor,
 		storyPage,
@@ -29,7 +31,7 @@
 	import { getImages, toldVoices, type Story, type Told } from '#lib/studio/stories.ts';
 	import { betweenVoices } from '#lib/studio/timeline.ts';
 	import type { LeafThrough, PageChangeDetail, PageSource } from 'leafthrough';
-	import { onMount } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type { CanvasTexture } from 'three';
 
 	// The story read as a book, in a dark room with a warm lamp. Its pages are paper that bends as it turns:
@@ -38,7 +40,10 @@
 	// the last one, or a few seconds on a page with nothing to hear, the page turns. A page with a mouth talks
 	// while its voice plays: its picture is a canvas of our own, drawn again as the voice gets louder and quieter.
 	// The book has hard covers (cover.ts): the first page is the front cover, read with the story's name, and the
-	// back cover makes itself from the other pages; open on two pages, endpapers line the covers (book.ts).
+	// back cover makes itself from the other pages; open on two pages, endpapers line the covers (book.ts). The
+	// book always lies open as LeafThrough's spread does, so turning the last page closes it on its back cover,
+	// which then moves to the middle, where the front cover lies at the start. One page at a time, the page on the
+	// right is in the middle of the screen, and the blank back of the page before is mostly off it.
 	// Turning a page by hand, or pausing, stops the voice. Where WebGL isn't there, LeafThrough shows flat pages,
 	// which still turn and are still read aloud; their mouths stay shut.
 	let {
@@ -64,9 +69,7 @@
 	let stage = $state<HTMLDivElement>();
 	let space = $state<Box>();
 	let layout = $state<Layout>('single');
-	/** Whether the pages are flat, where WebGL isn't there. */
-	let flat = $state(false);
-	const place = $derived(space && bookBox(space, story.height / story.width, layout, flat));
+	const place = $derived(space && bookBox(space, story.height / story.width, layout));
 	let phase = $state<'loading' | 'ready' | 'failed'>('loading');
 	/** Whether the book reads itself, turning its pages as each is told. */
 	let playing = $state(true);
@@ -83,18 +86,71 @@
 	const cover = coverOf(story);
 	/** The book's pages: the covers, the story's pages, and endpapers, which depend on how it lies open. */
 	let sheets = $state.raw<Sheet[]>([]);
+	/** How far the book moves, in pixels, to lie in the middle while it's closed (book.ts). */
+	const shift = $derived(
+		space
+			? closedShift(shown, sheets.length, layout) *
+					pageWidth(space, story.height / story.width, layout)
+			: 0
+	);
+	/** Where the book is on its way to `shift`, in pixels. */
+	let moved = $state(0);
+	let moving = 0;
+
+	/**
+	 * Moves the book to `to`. LeafThrough fits its canvas to the part of the book that's on the screen when it lays
+	 * out, which it does when it's resized, not moved; so every step of the move is a resize to it, or the closed
+	 * book, which was off the screen, would come in cut off.
+	 */
+	function move(to: number) {
+		cancelAnimationFrame(moving);
+		const from = moved;
+		const start = performance.now();
+		const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
+		const step = (now: number) => {
+			const t = duration ? Math.min(1, (now - start) / duration) : 1;
+			moved = from + (to - from) * (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
+			void tick().then(() => dispatchEvent(new Event('resize')));
+			if (t < 1) moving = requestAnimationFrame(step);
+		};
+		moving = requestAnimationFrame(step);
+	}
+
+	// A book that has just closed moves to the middle once its last page has landed; one that opens moves back at
+	// once, as its cover turns. Where it starts, it's put straight away.
+	$effect(() => {
+		const to = shift;
+		untrack(() => {
+			if (phase !== 'ready' || !magazine) {
+				moved = to;
+				return;
+			}
+			if (to === moved) return;
+			if (to === 0) return move(0);
+			void landed().then(() => move(shift));
+		});
+	});
+
+	/** Settles once no page is turning. */
+	function landed() {
+		return new Promise<void>((resolve) => {
+			const check = () => (magazine?.turning ? requestAnimationFrame(check) : resolve());
+			requestAnimationFrame(check);
+		});
+	}
 	let magazine: LeafThrough | undefined;
 	/** The pages that talk, by their place in the story; the front cover is the first. */
 	const talking = new Map<number, Talking>();
 	/** The voices decoded, by their IDs. */
 	const voices = new Map<string, Promise<AudioBuffer | undefined>>();
 	let addresses: string[] = [];
-	/** The pages drawn for the book: the front cover where it doesn't talk, the endpaper, and the back cover,
-	 * which hangs from its left edge one page at a time, and closes the book on its right edge open on two. */
+	/** The pages drawn for the book: the front cover where it doesn't talk, the endpaper, the blank back of a page
+	 * (unprinted paper, LeafThrough's), and the back cover, which closes the book on its spine on the right. */
 	let drawn: {
 		front?: HTMLCanvasElement;
 		endpaper?: HTMLCanvasElement;
-		back?: Record<Layout, HTMLCanvasElement>;
+		blank?: HTMLCanvasElement;
+		back?: HTMLCanvasElement;
 	} = {};
 
 	/** The story's pages after the cover, which the counter counts. */
@@ -275,7 +331,8 @@
 		if (sheet.kind === 'cover') {
 			return { src: talking.get(0)?.texture ?? drawn.front ?? blank, alt: t.cover };
 		}
-		if (sheet.kind === 'back') return { src: drawn.back?.[layout] ?? blank, alt: t.back };
+		if (sheet.kind === 'back') return { src: drawn.back ?? blank, alt: t.back };
+		if (sheet.kind === 'blank') return { src: drawn.blank ?? blank, alt: '' };
 		if (sheet.kind === 'endpaper' || index === undefined) return { src: blank, alt: '' };
 		return {
 			src: talking.get(index)?.texture ?? (addresses[index] || blank),
@@ -314,7 +371,7 @@
 			sheets = sheetsFor(count, layout);
 			if (!magazine) return;
 			hush();
-			magazine.update({ layout, pages: sheets.map(source) });
+			magazine.update({ pages: sheets.map(source) });
 			magazine.goTo(sheetOf(sheets, at));
 			if (playing) void read();
 		};
@@ -364,8 +421,8 @@
 					return canvas;
 				};
 				const front = frontOf(size, cover);
-				const [[single, spread]] = await Promise.all([
-					renderBacks(story, back, size, ['left', 'right'], images),
+				const [[backCover]] = await Promise.all([
+					renderBacks(story, back, size, ['right'], images),
 					...story.pages.map(async ({ picture, voices: said }, index) => {
 						const image = images.get(picture);
 						const talks = toldVoices({ voices: said }).some(({ mouth }) => mouth);
@@ -395,12 +452,16 @@
 				]);
 				const endpaper = canvasOf();
 				drawEndpaper(endpaper.getContext('2d')!, size, cover);
-				drawn = { ...drawn, endpaper, back: { single, spread } };
+				// Transparent, which LeafThrough prints as its unprinted paper.
+				const unprinted = document.createElement('canvas');
+				unprinted.width = unprinted.height = 1;
+				drawn = { ...drawn, endpaper, blank: unprinted, back: backCover };
 				if (closed || !container) return;
 				magazine = new LeafThrough(container, {
 					pages: sheets.map(source),
 					pageAspect: story.height / story.width,
-					layout,
+					// Always a book open on two pages, one of them in view or both (book.ts).
+					layout: 'spread',
 					loop: false,
 					label: t.label,
 					formatPageLabel: ({ visiblePages }) => describe(visiblePages),
@@ -414,7 +475,6 @@
 					},
 					onPageChange: turned
 				});
-				flat = magazine.plain;
 			} catch (error) {
 				console.error(error);
 				if (!closed) phase = 'failed';
@@ -424,6 +484,7 @@
 		return () => {
 			closed = true;
 			landscape.removeEventListener('change', turn);
+			cancelAnimationFrame(moving);
 			sizes.disconnect();
 			hush();
 			magazine?.dispose();
@@ -453,8 +514,8 @@
 	></div>
 	<div
 		bind:this={container}
-		class="absolute"
-		style:left={place ? `${place.x}px` : undefined}
+		class="book absolute"
+		style:left={place ? `${place.x + moved}px` : undefined}
 		style:top={place ? `${place.y}px` : undefined}
 		style:width={place ? `${place.width}px` : undefined}
 		style:height={place ? `${place.height}px` : undefined}

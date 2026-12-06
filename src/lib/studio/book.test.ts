@@ -5,6 +5,7 @@ import {
 	layoutFor,
 	sheetOf,
 	sheetsFor,
+	closedShift,
 	silentPage,
 	storyPage,
 	talkingSize,
@@ -18,14 +19,21 @@ const short = (sheets: Sheet[]) =>
 		.map((sheet) =>
 			sheet.kind === 'page'
 				? String(sheet.index)
-				: { cover: 'C', endpaper: 'E', back: 'B' }[sheet.kind]
+				: { cover: 'C', endpaper: 'E', blank: '_', back: 'B' }[sheet.kind]
 		)
 		.join(' ');
 
-it('reads one page at a time from the front cover to the back cover', () => {
+it('reads one page at a time, each on the right with a blank back, the last one closing the book', () => {
 	expect(short(sheetsFor(1, 'single'))).toBe('C B');
-	expect(short(sheetsFor(4, 'single'))).toBe('C 1 2 3 B');
+	expect(short(sheetsFor(2, 'single'))).toBe('C E 1 B');
+	expect(short(sheetsFor(4, 'single'))).toBe('C E 1 _ 2 _ 3 B');
 	expect(sheetsFor(0, 'single')).toEqual([]);
+	// Every story page is on the right, and the back cover is the back of the last sheet.
+	for (let count = 1; count < 12; count++) {
+		const sheets = sheetsFor(count, 'single');
+		expect(sheets.length % 2).toBe(0);
+		sheets.forEach((sheet, at) => sheet.kind === 'page' && expect(at % 2).toBe(0));
+	}
 });
 
 it('lines the covers with endpapers on two pages, and closes on the back cover', () => {
@@ -40,8 +48,8 @@ it('lines the covers with endpapers on two pages, and closes on the back cover',
 it('finds the sheet a story’s page is on, however the book lies open', () => {
 	const single = sheetsFor(4, 'single');
 	const spread = sheetsFor(4, 'spread');
-	expect(single.map(storyPage)).toEqual([0, 1, 2, 3, undefined]);
-	expect(sheetOf(single, 2)).toBe(2);
+	expect(single.map(storyPage)).toEqual([0, undefined, 1, undefined, 2, undefined, 3, undefined]);
+	expect(sheetOf(single, 2)).toBe(4);
 	expect(sheetOf(spread, 2)).toBe(3);
 	expect(sheetOf(spread, 0)).toBe(0);
 	expect(sheetOf(spread, 9)).toBe(0);
@@ -75,27 +83,31 @@ it('draws a talking page no longer than it needs, in the story’s shape', () =>
 	expect(talkingSize({ width: 960, height: 720 })).toEqual({ width: 960, height: 720 });
 });
 
-it('gives two pages side by side the space as it is', () => {
+it('gives two pages in view the space as it is', () => {
 	const space = { x: 10, y: 20, width: 1000, height: 600 };
 	expect(bookBox(space, 1.4, 'spread')).toEqual(space);
-	// So do flat pages, where there's no WebGL.
-	expect(bookBox(space, 0.5625, 'single', true)).toEqual(space);
 });
 
-it('makes one page as large as the space allows, in its middle', () => {
+it('puts one page at a time in the middle of the space, as large as it fits, the page before off to the left', () => {
 	const aspect = 720 / 1280;
 	const space = { x: 0, y: 80, width: 390, height: 600 };
 	const box = bookBox(space, aspect, 'single');
-	// The page is 1 wide in a frame 1.56 wide that starts 0.34 to its left.
-	const scale = box.width / 1.56;
-	expect(scale).toBeCloseTo(390);
-	const pageLeft = box.x + 0.34 * scale;
-	expect(pageLeft).toBeCloseTo(0);
-	// It stands in the middle of the space from top to bottom.
-	const k = aspect / 1.377;
-	const pageTop = box.y + (1.2 * k - aspect / 2) * scale;
-	expect(pageTop + (aspect * scale) / 2).toBeCloseTo(80 + 300);
-	// A short space holds the page by its height instead.
+	// Two pages wide, the right one filling the space's width.
+	expect(box.width).toBeCloseTo(780);
+	expect(box.x + box.width / 2).toBeCloseTo(0);
+	expect(box.y + box.height / 2).toBeCloseTo(80 + 300);
+	// A short space holds the page by its height instead, in the middle.
 	const short = bookBox({ x: 0, y: 0, width: 1000, height: 200 }, aspect, 'single');
-	expect((short.width / 1.56) * aspect).toBeCloseTo(200);
+	expect(short.height).toBeCloseTo(200);
+	expect(short.x + short.width / 2 + short.width / 4).toBeCloseTo(500);
+});
+
+it('moves a closed book to the middle', () => {
+	// One page at a time, the front cover is already where the page is, and the back cover lies a page left.
+	expect(closedShift([0], 8, 'single')).toBe(0);
+	expect(closedShift([7], 8, 'single')).toBe(1);
+	expect(closedShift([3, 4], 8, 'single')).toBe(0);
+	// On two pages, either cover lies half a page off the middle.
+	expect(closedShift([0], 6, 'spread')).toBe(-0.5);
+	expect(closedShift([5], 6, 'spread')).toBe(0.5);
 });
