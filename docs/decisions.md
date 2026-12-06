@@ -65,6 +65,7 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 - **MP4 with H.264 and AAC, made on the device**, as BubbleCam's: the file every phone, messaging app, and computer plays, made with the browser's own encoder in a worker and written by Mediabunny, with WebM and Opus where the browser can't, and the story played and recorded in real time where it can't encode at all.
 - **Each page lasts as long as it was told**, its voices one after another, and a moment more, or three seconds if it wasn't, with its first voice starting as the page appears and each voice's mouth talking while it's heard. It starts on the front cover and ends on three seconds of the back cover, as the book does. No titles or tunes are added: the video is the story.
 - **The pages turn in the video too**, as they do in the book one at a time: each page lifts from the spine on the left, its edge first, bends, and turns away over the next, in a little under a second after the page's moment, and the front cover turns as one board. It's drawn by BubbleTale itself, in narrow strips in perspective, since the book's 3D can't be drawn in a worker; a cut from page to page made the video a slideshow rather than a book.
+- **The video ends as the book does: the last page closes it.** The last page's back is the back cover, so it turns away showing the back cover past the spine, with nothing under it but the dark room the book is read in, and the closed book then slides in from the left, where the turn left it, to fill the picture for three seconds. It used to turn away like any page, its back blank, onto the back cover lying under it as one more page.
 - **Sharing waits for a tap**, since browsers allow the share sheet only right after one.
 
 ## The sound
@@ -94,8 +95,10 @@ Why BubbleTale behaves the way it does. Each entry is a decision the code alone 
 
 ## Deferred
 
-- Moving a page to another place in the story.
-- A shutter that presses itself, and the other advanced tools BubbleCam has, if teachers ask for them.
-- Printing the story as a little book of paper (the idea "Moja knjižica").
-- Words written under the pictures.
 - Moving a story to another device.
+- Advanced tools, but only those that make sense for a story told aloud, each talked through first. BubbleCam's are made for cartoons: a shutter that presses itself, for instance, isn't needed here, where a page is one picture taken once.
+
+## Not planned
+
+- **Printing a story as a little book of paper** (the idea "Moja knjižica"). BubbleTale is an audio book: a story is the child's voice as much as the pictures, and paper would keep only half of it.
+- **Words written under the pictures**, for the same reason: the words are what the child says, heard, not read.
