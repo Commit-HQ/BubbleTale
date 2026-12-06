@@ -2,6 +2,10 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.2 (2026-12-06)
+
+- The video ends as the book does: the last page turns away with the back cover on its back, leaving the dark room behind it, and the closed book slides into the picture. Before, it turned onto the back cover as one more page.
+
 ## 0.4.1 (2026-12-06)
 
 - Turning the last page of a book closes it on its back cover, which then lies in the middle of the screen, as the closed front cover does at the start. Pages that lie are still shown one at a time, now as the right-hand page of an open book. Before, read one page at a time, the back cover came as one more page with "The end" on it.
