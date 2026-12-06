@@ -2,6 +2,19 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.3 (2026-12-06)
+
+Fixes found by a review of 0.4.0 to 0.4.2.
+
+- Opening the book or making a video stops the page's voices playing in the studio. Before, they went on under the book, a voice just told could start playing once the book had opened, and that voice was missing from the book.
+- "Watch" plays the page from its start even when it was already playing, instead of stopping it; so does turning the pages watched quickly.
+- Pressing a character's button again before the microphone had opened no longer leaves the microphone on.
+- Holding the dashed button again straight after telling records a new character, rather than telling the one just told again.
+- A button carried to a mouth, or a mouth held, is let go when another page opens, or the page is watched, instead of staying stuck with its magnifier.
+- A character held with Space or Enter stops talking when the focus moves away.
+- Turning the tablet while the book lies closed at its end keeps it there, rather than going back to the front cover.
+- A mouth moved to the picture's edge stops there, as wide as it was, rather than shrinking against the edge.
+
 ## 0.4.2 (2026-12-06)
 
 - The video ends as the book does: the last page turns away with the back cover on its back, leaving the dark room behind it, and the closed book slides into the picture. Before, it turned onto the back cover as one more page.
