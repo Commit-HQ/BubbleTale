@@ -2,6 +2,21 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.0 (2026-12-06)
+
+Characters you drag onto the picture and hold to talk ([ADR 0003](docs/adr/0003-characters-you-drag-and-hold.md)), in a studio laid out around their conversation ([ADR 0004](docs/adr/0004-the-conversation-beside-the-page.md)).
+
+- Beside the page, "Who says what" lists its characters in the order they talk, each in a row with its button, its name, a bar as long as it talked, a button to hear it, and a bin to delete it. The row heard lights up while the page plays. On a tablet lying down it's down the side, on a phone held upright under the page.
+- "Watch" shows the page alone, filling the screen as it will in the book, with its characters talking and a dot for each lighting up; a tap on the picture hears it again, and arrows turn the pages.
+- The camera comes second: a new page is the camera button at the top or the last tile in the strip, and the big red button shows only while the camera does. Decorating the cover, taking the picture again, and deleting the page are under the picture.
+
+- Each character on a page is a round button in its colour. Drag it onto the character's mouth and the mouth goes there, a little above the finger, with a magnifying glass showing exactly where; hold it still and it records what the character says until it's let go; tap it and it plays.
+- The dashed button is someone new: dragged onto a mouth it becomes the next character, held where it is it records a narrator, with no mouth.
+- The mouths on the picture can always be moved by their middle and stretched or turned by their ends, and a tap on one plays its character.
+- The yellow talk button, the smile button, and drawing a line across a mouth are gone.
+- A tap that does nothing says what to do, in a few words under the picture.
+- Any character can be deleted from its row, after a question, even the page's only one.
+
 ## 0.3.0 (2026-11-29)
 
 More ways to decorate the front cover.
