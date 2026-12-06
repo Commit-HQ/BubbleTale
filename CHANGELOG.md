@@ -2,6 +2,10 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.1 (2026-12-06)
+
+- Turning the last page of a book closes it on its back cover, which then lies in the middle of the screen, as the closed front cover does at the start. Pages that lie are still shown one at a time, now as the right-hand page of an open book. Before, read one page at a time, the back cover came as one more page with "The end" on it.
+
 ## 0.4.0 (2026-12-06)
 
 Characters you drag onto the picture and hold to talk ([ADR 0003](docs/adr/0003-characters-you-drag-and-hold.md)), in a studio laid out around their conversation ([ADR 0004](docs/adr/0004-the-conversation-beside-the-page.md)).
