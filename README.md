@@ -17,16 +17,17 @@
 
 ---
 
-Kids make a picture book of their own and tell it in their own voice: a drawing, a toy, a trip, snapped page by page with the big red button. On each page they hold the yellow button and tell what happens, like on a walkie-talkie: let go, and the page is told. Draw a line across a mouth, and the drawing talks along. Press play, and the book turns its pages by itself, each in the child's voice.
+Kids make a picture book of their own and tell it in their own voice: a drawing, a toy, a trip, snapped page by page with the big red button. On each page they drag a character's round button onto its mouth, then hold the button and talk, like on a walkie-talkie: let go, and the character has spoken, its mouth moving with the voice. Press play, and the book turns its pages by itself, each in the child's voice.
 
 BubbleTale is a sister of [BubbleBoard](https://github.com/Commit-HQ/BubbleBoard), [BubbleCam](https://github.com/Commit-HQ/BubbleCam), and [BubbleZoo](https://github.com/Commit-HQ/BubbleZoo), made for kindergartens, the parents of their children, and anyone with a crayon and a tablet. No sign-ups, no ads, no tracking, and nothing ever leaves the device.
 
 ## What it does
 
 - 🔴 **One big red button** takes a page's picture; the camera shows exactly what the page keeps.
-- 🎤 **Hold and tell.** The yellow button records while it's held, like a walkie-talkie. Held again, it tells the page again: nothing to cut or delete.
-- 😮 **A mouth that talks.** A line drawn across a mouth makes the picture talk with the voice, opening as wide as the voice is loud. Nothing is recognised, so a monster's mouth on its belly works too.
-- 🦔🦊 **Several characters on a page.** Up to four voices, one after another, each with its own mouth, so a hedgehog and a fox can talk to each other.
+- 🎤 **Hold and tell.** Each character's button records while it's held, like a walkie-talkie. Held again, it tells it again: nothing to cut or delete.
+- 😮 **A mouth that talks.** Drag a character's button onto a mouth, and the picture talks there with the voice, opening as wide as the voice is loud. Nothing is recognised, so a monster's mouth on its belly works too.
+- 💬 **Who says what, beside the page.** Each character has a row, in the order they talk, with its button, how long it talked, and its own play and bin; the row talking lights up. Watch shows the page alone, as the book will.
+- 🦔🦊 **Several characters on a page.** Up to four, one after another, each with its own button, colour, and mouth, so a hedgehog and a fox can talk to each other, and a narrator with no mouth at all.
 - 📖 **A real book, with hard covers.** The first page is the cover, which the child decorates: the cloth's colour and pattern, the shape its picture is cut to, and stickers to drag anywhere on it. The back cover is a mosaic of the whole story with "The end" over it. Play turns the pages in 3D, by themselves, as each is told.
 - ↔️ **Pages in any order.** Hold a page in the strip and drag it, or move it with the arrows; whatever is first is the cover.
 - 🎬 **A video for the family:** one tap makes an MP4 of the story, voices and mouths and all, its pages turning, to save or share.
@@ -59,7 +60,7 @@ The whole site is static files, which Cloudflare serves for free without limits 
 
 ## Privacy, honestly
 
-BubbleTale has no accounts, cookies, analytics, or server-side code. Pictures, voices, and stories are kept in the browser's storage on the device they were made on, and a video goes elsewhere only when someone shares it. The microphone is on only while the yellow button is held. The site's privacy page says the same, and describes the code as it is. The flip side: clearing the browser's data, or removing the installed app, removes the stories too, so the app suggests saving the favourites as videos.
+BubbleTale has no accounts, cookies, analytics, or server-side code. Pictures, voices, and stories are kept in the browser's storage on the device they were made on, and a video goes elsewhere only when someone shares it. The microphone is on only while a character's button is held. The site's privacy page says the same, and describes the code as it is. The flip side: clearing the browser's data, or removing the installed app, removes the stories too, so the app suggests saving the favourites as videos.
 
 ## Contributing
 
