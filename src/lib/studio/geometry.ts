@@ -4,7 +4,15 @@
 // of the camera's picture. The viewfinder shows exactly the part a picture keeps.
 
 export type Size = { width: number; height: number };
-export type Rect = Size & { x: number; y: number };
+export type Point = { x: number; y: number };
+/** Where something is drawn on a canvas, or on the screen. */
+export type Rect = Size & Point;
+
+/** A number kept between 0 and 1, such as a share of a picture or of a turn. */
+export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+
+/** What the drawing modules draw with, on the page or in a worker. */
+export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** Lying or standing. */
 export type Orientation = 'landscape' | 'portrait';

@@ -23,11 +23,9 @@ import {
 	WebMOutputFormat
 } from 'mediabunny';
 import type { Front } from './cover.ts';
-import { decode } from './decode.ts';
-import { closedAway, drawRoom, drawShown, drawTurning, turned } from './frames.ts';
+import { closedAway, drawShown, drawTurnAt, drawTurnEnds, readShown } from './frames.ts';
 import type { Mouth } from './mouth.ts';
 import type { Quality } from './settings.ts';
-import { getImage } from './stories.ts';
 import type { Turn } from './timeline.ts';
 
 /** A page as the worker draws it: its place in the video, and, for mouths that talk, the mouth of each told voice
@@ -124,11 +122,9 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 		// The page that turns away, as it was last shown, and the next page, as it first shows.
 		const leaving = new OffscreenCanvas(width, height);
 		const coming = new OffscreenCanvas(width, height);
-		const read = (page: VideoPage | undefined) =>
-			page && page.kind !== 'back' ? decode(getImage, page.picture) : Promise.resolve(null);
 		// The next picture decodes while this page encodes.
-		let picture = await read(pages[0]);
-		let upcoming = read(pages[1]);
+		let picture = await readShown(pages[0]);
+		let upcoming = readShown(pages[1]);
 		let frame = 0;
 		for (let index = 0; index < pages.length; index++) {
 			const page = pages[index];
@@ -145,22 +141,25 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			}
 			const following = await upcoming;
 			if (after && still < page.frames) {
-				drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
-				// The last page's back is the back cover: turning it closes the book, with nothing under it.
-				const closing = after.kind === 'back';
-				if (closing) drawRoom(coming.getContext('2d')!, size);
-				else drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+				drawTurnEnds(
+					leaving.getContext('2d')!,
+					coming.getContext('2d')!,
+					size,
+					covers,
+					page,
+					picture,
+					after,
+					following
+				);
 				for (let at = 0; at < page.turning; at++) {
-					const progress = turned(at, page.turning);
-					const hard = page.kind === 'cover';
-					drawTurning(context, size, leaving, coming, progress, hard, closing ? back : undefined);
+					drawTurnAt(context, size, covers, page, after, leaving, coming, at);
 					await source.add(frame++ / fps, 1 / fps);
 					await speakUntil(frame / fps);
 				}
 			}
 			picture?.close();
 			picture = following;
-			upcoming = read(pages[index + 2]);
+			upcoming = readShown(pages[index + 2]);
 			if (page.kind !== 'back') reply({ type: 'progress', done: index + 1 });
 		}
 		front.board.close();

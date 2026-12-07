@@ -179,7 +179,6 @@ export const en = {
 				retake: 'Snap this page again.',
 				retakeCover: 'Snap the cover again.'
 			},
-			listening: 'Listening…',
 			hear: 'Listen to this page',
 			hearShort: 'Listen',
 			stopHearing: 'Stop',

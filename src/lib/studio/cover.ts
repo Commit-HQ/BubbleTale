@@ -9,9 +9,10 @@
 // on the page (renderBacks), and a worker gets it as a picture.
 
 import { decode } from './decode.ts';
-import { coverCrop, type Rect, type Size } from './geometry.ts';
+import { coverCrop, type Context, type Rect, type Size } from './geometry.ts';
 import { drawTalking, type Mouth } from './mouth.ts';
 import {
+	circle,
 	drawStickers,
 	heartPath,
 	heartShape,
@@ -110,7 +111,6 @@ export type BackWords = { end: string; day: string; name: string };
 /** The font the back cover's words are in, the app's own. */
 export const coverFont = '"Baloo 2", "Baloo 2 Fallback", ui-rounded, sans-serif';
 
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** Which edge of a cover is by the spine: the front cover's left, the back cover's right as a closed book shows
  * it, or its left where a book shows one page at a time and every page hangs from the left. */
 export type Spine = 'left' | 'right';
@@ -187,8 +187,7 @@ export function framePath(path: CanvasPath, box: Rect, frame: CoverFrame) {
 			const angle = (at / puffs) * Math.PI * 2;
 			const px = x + Math.cos(angle) * rx;
 			const py = y + Math.sin(angle) * ry;
-			path.moveTo(px + puff, py);
-			path.arc(px, py, puff, 0, Math.PI * 2);
+			circle(path, px, py, puff);
 		}
 	} else if (frame === 'heart') {
 		heartPath(path, x, y, Math.min(box.width, box.height / heartShape));
@@ -215,14 +214,9 @@ function motif(
 	context.rotate(turn);
 	context.beginPath();
 	if (pattern === 'dots') {
-		context.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+		circle(context, 0, 0, r * 0.55);
 	} else if (pattern === 'stars') {
-		for (let point = 0; point < 10; point++) {
-			const angle = (point * Math.PI) / 5 - Math.PI / 2;
-			const reach = point % 2 ? r * 0.42 : r;
-			context.lineTo(Math.cos(angle) * reach, Math.sin(angle) * reach);
-		}
-		context.closePath();
+		starPath(context, 0, 0, r, r * 0.42, 0);
 	} else if (pattern === 'hearts') {
 		context.moveTo(0, r * 0.85);
 		context.bezierCurveTo(-r * 1.3, -r * 0.05, -r * 0.6, -r * 1.05, 0, -r * 0.4);
@@ -230,10 +224,7 @@ function motif(
 	} else if (pattern === 'flowers') {
 		for (let petal = 0; petal < 5; petal++) {
 			const angle = (petal * Math.PI * 2) / 5;
-			const px = Math.cos(angle) * r * 0.5;
-			const py = Math.sin(angle) * r * 0.5;
-			context.moveTo(px + r * 0.38, py);
-			context.arc(px, py, r * 0.38, 0, Math.PI * 2);
+			circle(context, Math.cos(angle) * r * 0.5, Math.sin(angle) * r * 0.5, r * 0.38);
 		}
 	} else if (pattern === 'clouds') {
 		for (const [px, py, pr] of [
@@ -241,8 +232,7 @@ function motif(
 			[r * 0.05, -r * 0.12, r * 0.48],
 			[r * 0.5, r * 0.14, r * 0.34]
 		]) {
-			context.moveTo(px + pr, py);
-			context.arc(px, py, pr, 0, Math.PI * 2);
+			circle(context, px, py, pr);
 		}
 		context.rect(-r * 0.45, r * 0.12, r * 0.95, r * 0.36);
 	} else if (pattern === 'dinos') {
@@ -478,6 +468,22 @@ export function drawFront(
 	if (front.stickers) context.drawImage(front.stickers, 0, 0, size.width, size.height);
 }
 
+/**
+ * A page as the studio, the book, and the video show it: the front cover's picture on its board, `front`, or any
+ * other page's picture filling `size`, its mouth open `open`.
+ */
+export function drawPage(
+	context: Context,
+	size: Size,
+	front: Front | undefined,
+	picture: CanvasImageSource,
+	mouth: Mouth | undefined,
+	open: number
+) {
+	if (front) drawFront(context, size, front, picture, mouth, open);
+	else drawTalking(context, picture, { x: 0, y: 0, ...size }, mouth, open);
+}
+
 /** The paper inside the covers: the cover's colours, light, with its pattern faintly printed. */
 export function drawEndpaper(context: Context, size: Size, cover: Cover) {
 	const cloth = cloths[cover.colour];
@@ -559,7 +565,7 @@ export function mosaic(count: number, area: Rect, aspect: number, seed: number):
 	return tiles;
 }
 
-/** The back cover's mosaic, its spine on the side given: where it lies, its tiles, and the grout between them. */
+/** The back cover's mosaic, its spine on the side given: where it lies, and its tiles, with grout between them. */
 export function backLayout(size: Size, count: number, seed: number, spine: Spine) {
 	const box = mosaicBox(size, spine);
 	const margin = Math.min(size.width, size.height) * 0.02;
@@ -570,7 +576,7 @@ export function backLayout(size: Size, count: number, seed: number, spine: Spine
 		width: Math.max(1, tile.width - grout),
 		height: Math.max(1, tile.height - grout)
 	}));
-	return { box, margin, tiles };
+	return { box, tiles };
 }
 
 /** The back cover under its pictures: the board, and the paper the mosaic is laid on, a little larger than it. */
@@ -703,7 +709,7 @@ function kept(
 
 /**
  * A front cover without its picture, at `size` (Front), kept for the next time it's asked for, since the studio
- * draws the cover every frame while it talks, and again for each move of a sticker that's dragged.
+ * draws the cover again and again while it talks.
  */
 export function frontOf(size: Size, cover: Cover): Front<Canvas> {
 	const width = Math.round(size.width);

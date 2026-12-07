@@ -5,6 +5,8 @@
 // the microphone records, Safari is told the page listens too. Sounds are a nicety: anything that goes wrong
 // is ignored. Browser-only.
 
+import { clamp01 } from './geometry.ts';
+
 let context: AudioContext | undefined;
 let noise: AudioBuffer | undefined;
 let quiet = false;
@@ -128,7 +130,7 @@ function loudnessOf(analyser: AnalyserNode, levels: Float32Array<ArrayBuffer>) {
 	let sum = 0;
 	for (const level of levels) sum += level * level;
 	const rms = Math.sqrt(sum / levels.length);
-	return Math.min(1, Math.max(0, (20 * Math.log10(rms + 1e-6) + 50) / 40));
+	return clamp01((20 * Math.log10(rms + 1e-6) + 50) / 40);
 }
 
 /** A short burst of white noise, the stuff a shutter's click is made of. */

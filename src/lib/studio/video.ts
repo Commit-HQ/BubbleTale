@@ -5,12 +5,12 @@
 // voices, records the story as it plays on a canvas instead, with MediaRecorder, which takes as long as the
 // story. Browser-only.
 
+import { closeStream } from './camera.ts';
 import { coverOf, frontOf, makeCanvas, renderBacks, type BackWords } from './cover.ts';
-import { decode } from './decode.ts';
-import { drawRoom, drawShown, drawTurning, turned, type Covers } from './frames.ts';
+import { drawShown, drawTurnAt, drawTurnEnds, readShown, type Covers } from './frames.ts';
 import { envelope, loudnessAt, opening } from './mouth.ts';
 import type { Quality } from './settings.ts';
-import { soundContext } from './sound.ts';
+import { decodeVoice, soundContext } from './sound.ts';
 import { getImage, toldVoices, type Story, type Told } from './stories.ts';
 import { lengthOf, timeline, videoFps, type Turn } from './timeline.ts';
 import { layVoices, voiceRate, voiceSamples } from './voice.ts';
@@ -145,20 +145,7 @@ async function encode(
 			else reject(new Error(data.error));
 		};
 		const job: VideoJob = {
-			pages: pages.map(
-				({ kind, id, picture, start, frames, turning, voices, mouths, who, open }) => ({
-					kind,
-					id,
-					picture,
-					start,
-					frames,
-					turning,
-					voices,
-					mouths,
-					who,
-					open
-				})
-			),
+			pages: pages.map(({ sounds: _, samples: __, ...page }) => page),
 			width: story.width,
 			height: story.height,
 			fps: videoFps,
@@ -201,19 +188,9 @@ async function record(
 	const size = { width: story.width, height: story.height };
 	const stream = canvas.captureStream(videoFps);
 	// The pages' voices play into the recording, each from its moment on its page.
-	const sound = pages.some(({ sounds }) => sounds.length) ? soundContext() : undefined;
-	const voices = await Promise.all(
-		pages.map(({ sounds }) =>
-			Promise.all(
-				sounds.map(async (file) =>
-					sound?.decodeAudioData(await file.arrayBuffer()).catch(() => undefined)
-				)
-			)
-		)
-	);
-	const heard = voices.some((page) => page.some(Boolean))
-		? sound?.createMediaStreamDestination()
-		: undefined;
+	const voices = await Promise.all(pages.map(({ sounds }) => Promise.all(sounds.map(decodeVoice))));
+	const sound = voices.some((page) => page.some(Boolean)) ? soundContext() : undefined;
+	const heard = sound?.createMediaStreamDestination();
 	if (heard) stream.addTrack(heard.stream.getAudioTracks()[0]);
 	let speaking: AudioBufferSourceNode[] = [];
 	const hush = () => {
@@ -233,13 +210,11 @@ async function record(
 	const chunks: Blob[] = [];
 	recorder.ondataavailable = ({ data }) => data.size && chunks.push(data);
 	const stopped = new Promise((resolve) => (recorder.onstop = resolve));
-	const read = (page: Prepared | undefined) =>
-		page && page.kind !== 'back' ? decode(getImage, page.picture) : Promise.resolve(null);
 	// The page that turns away, as it was last shown, and the next page, as it first shows.
 	const leaving = makeCanvas(size);
 	const coming = makeCanvas(size);
-	let picture = await read(pages[0]);
-	let upcoming = read(pages[1]);
+	let picture = await readShown(pages[0]);
+	let upcoming = readShown(pages[1]);
 	drawShown(context, size, covers, pages[0], picture, 0);
 	recorder.start();
 	const start = performance.now();
@@ -251,25 +226,20 @@ async function record(
 			let following: ImageBitmap | null | undefined;
 			const draw = async (frame: number) => {
 				if (frame < still || !after) return drawShown(context, size, covers, page, picture, frame);
-				// The last page's back is the back cover: turning it closes the book, with nothing under it.
-				const closing = after.kind === 'back';
 				if (following === undefined) {
 					following = await upcoming;
-					drawShown(leaving.getContext('2d')!, size, covers, page, picture, page.frames - 1);
-					if (closing) drawRoom(coming.getContext('2d')!, size);
-					else drawShown(coming.getContext('2d')!, size, covers, after, following, 0);
+					drawTurnEnds(
+						leaving.getContext('2d')!,
+						coming.getContext('2d')!,
+						size,
+						covers,
+						page,
+						picture,
+						after,
+						following
+					);
 				}
-				const progress = turned(frame - still, page.turning);
-				const hard = page.kind === 'cover';
-				drawTurning(
-					context,
-					size,
-					leaving,
-					coming,
-					progress,
-					hard,
-					closing ? covers.back : undefined
-				);
+				drawTurnAt(context, size, covers, page, after, leaving, coming, frame - still);
 			};
 			await draw(0);
 			hush();
@@ -296,14 +266,14 @@ async function record(
 			if (following === undefined) following = await upcoming;
 			picture?.close();
 			picture = following;
-			upcoming = read(pages[index + 2]);
+			upcoming = readShown(pages[index + 2]);
 			if (page.kind !== 'back') progress(index + 1);
 		}
 	} finally {
 		hush();
 		recorder.stop();
 		await stopped;
-		for (const track of stream.getTracks()) track.stop();
+		closeStream(stream);
 	}
 	return videoOf(new Blob(chunks, { type: type.split(';')[0] }));
 }

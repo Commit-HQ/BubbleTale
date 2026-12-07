@@ -6,10 +6,9 @@
 // device are each their own module; this joins them up for the page (src/routes/(app)/[[locale=locale]]/story).
 // Browser-only.
 
-import { getContext, setContext } from 'svelte';
 import {
 	CameraError,
-	closeCamera,
+	closeStream,
 	countCameras,
 	facesUser,
 	openCamera,
@@ -37,6 +36,7 @@ import {
 import { addSticker, moveSticker, type StickerKind } from './stickers.ts';
 import {
 	addPage,
+	changeVoice,
 	createStory,
 	deletePage,
 	getImage,
@@ -44,13 +44,12 @@ import {
 	getThumbs,
 	keepStories,
 	mostVoices,
+	mouthedAs,
 	orderPages,
-	removeVoice,
 	replacePicture,
+	retakenVoices,
 	setCover,
-	setMouth,
-	setVoice,
-	toldVoices,
+	toldAs,
 	withVoice,
 	type Page,
 	type Story,
@@ -62,14 +61,19 @@ import { openMicrophone, VoiceRecorder } from './voice.ts';
 /** What the stage shows: the camera, taking a page, or a page to look at and tell. */
 export type View = 'camera' | 'page';
 
+/** A page's picture on the stage: decoded from its file, or as it was just taken. */
+type Picture = ImageBitmap | HTMLCanvasElement;
+
+/** Lets a decoded picture's memory go. */
+const release = (picture: Picture | undefined) => {
+	if (picture instanceof ImageBitmap) picture.close();
+};
+
 /** A page as the studio shows it: its record, and its thumbnail's address for the strip. */
 export type PageView = { page: Page; thumb?: string };
 
 /** A voice shorter than this was a tap, not a page told, and leaves what was told before. */
-export const shortestVoice = 0.4;
-
-/** How long the shutter rests after a picture, in milliseconds: one press is one page, however small the finger. */
-export const shutterRest = 800;
+const shortestVoice = 0.4;
 
 /** Where the device remembers which camera was used last. */
 const cameraKey = 'bubbletale:camera';
@@ -95,7 +99,7 @@ export class Studio {
 	cameraSize = $state<Size>();
 
 	/** The open page's picture, decoded, for the stage. */
-	picture = $state<ImageBitmap | HTMLCanvasElement>();
+	picture = $state<Picture>();
 	/** Whether a character's button is held and the microphone records, and what went wrong with it. */
 	recording = $state(false);
 	voiceProblem = $state<CameraProblem>();
@@ -111,18 +115,18 @@ export class Studio {
 
 	settings: Settings = loadSettings();
 	video: HTMLVideoElement | undefined;
-	/** The canvas a picture is drawn on as it's taken, which the page shows until it's read back from the device. */
-	readonly taken = typeof document === 'undefined' ? undefined : document.createElement('canvas');
 
 	#shutter = new Shutter();
 	#writes: Promise<unknown> = Promise.resolve();
 	#opening = 0;
-	#pictures = new Map<string, ImageBitmap>();
+	/** The last few pages' pictures, decoded, or as just taken, by their IDs. */
+	#pictures = new Map<string, Picture>();
 	#recorder: VoiceRecorder | undefined;
 	#listening: { loudness: () => number; close: () => void } | undefined;
-	/** Whether the button was let go before the microphone had opened. */
-	#released = false;
-	/** Each press that opens the microphone takes a new number, so a stream that opens too late is let go. */
+	/**
+	 * Each press that opens the microphone takes a new number, and letting go does too, so a stream that opens
+	 * too late is let go.
+	 */
 	#talking = 0;
 	/** The last voice being finished after its button was let go, which `settled` waits for. */
 	#finishing: Promise<unknown> = Promise.resolve();
@@ -135,6 +139,8 @@ export class Studio {
 	#telling: { page: string; voice: string } | undefined;
 	/** The covers as last chosen, which the stage shows at once, ahead of the story as it's written back. */
 	#cover = $state<Cover>();
+	/** How the story's covers look, once it has a page. */
+	readonly cover: Cover | undefined = $derived(this.#cover ?? (this.story && coverOf(this.story)));
 
 	constructor() {
 		mute(!this.settings.sounds);
@@ -162,11 +168,6 @@ export class Studio {
 		return undefined;
 	}
 
-	/** How the story's covers look, once it has a page. */
-	get cover(): Cover | undefined {
-		return this.#cover ?? (this.story && coverOf(this.story));
-	}
-
 	/** Whether the open page is the front cover, the story's first. */
 	get onCover() {
 		return this.view === 'page' && this.index === 0 && Boolean(this.page);
@@ -174,13 +175,13 @@ export class Studio {
 
 	/** The shape of the stage: the story's, or what a new story's will be, from the camera. */
 	get shape(): Size | undefined {
+		return this.cameraSize && this.#sizeFor(this.cameraSize);
+	}
+
+	/** The size of the story's pictures: its own, or what a new story's will be, from a camera of this size. */
+	#sizeFor(camera: Size): Size {
 		if (this.story?.width) return { width: this.story.width, height: this.story.height };
-		if (!this.cameraSize) return undefined;
-		return storySize(
-			this.cameraSize,
-			this.settings.shape,
-			pictureQuality[this.settings.pictures].long
-		);
+		return storySize(camera, this.settings.shape, pictureQuality[this.settings.pictures].long);
 	}
 
 	/** Opens a story that's kept, at its last page, or starts a new one. */
@@ -189,9 +190,13 @@ export class Studio {
 		this.#cover = undefined;
 		if (story?.pages.length) {
 			this.story = story;
-			const thumbs = await getThumbs(story.pages.map(({ picture }) => picture)).catch(
-				() => new Map<string, Blob>()
-			);
+			// The last page's picture is read with the thumbnails, for the page that opens.
+			const last = story.pages.at(-1)!.picture;
+			const [thumbs, picture] = await Promise.all([
+				getThumbs(story.pages.map(({ picture }) => picture)).catch(() => new Map<string, Blob>()),
+				decode(getImage, last)
+			]);
+			if (picture) this.#pictures.set(last, picture);
 			this.pages = story.pages.map((page) => {
 				const thumb = thumbs.get(page.picture);
 				return { page, thumb: thumb && URL.createObjectURL(thumb) };
@@ -213,19 +218,20 @@ export class Studio {
 		void this.#endRecording(false);
 		this.#shutter.close();
 		for (const { thumb } of this.pages) if (thumb) URL.revokeObjectURL(thumb);
-		for (const bitmap of this.#pictures.values()) bitmap.close();
+		for (const picture of this.#pictures.values()) release(picture);
 		this.#pictures.clear();
+		this.#heard.clear();
 	}
 
 	/** Starts the camera that faces the way chosen, for the viewfinder's video. */
 	async startCamera() {
 		const attempt = ++this.#opening;
-		closeCamera(this.stream);
+		closeStream(this.stream);
 		this.stream = undefined;
 		this.problem = undefined;
 		try {
 			const stream = await openCamera(this.facing, pictureQuality[this.settings.pictures].long);
-			if (attempt !== this.#opening || this.view !== 'camera') return closeCamera(stream);
+			if (attempt !== this.#opening || this.view !== 'camera') return closeStream(stream);
 			this.stream = stream;
 			this.mirrored = facesUser(stream);
 			this.cameras = await countCameras();
@@ -238,7 +244,7 @@ export class Studio {
 
 	stopCamera() {
 		this.#opening++;
-		closeCamera(this.stream);
+		closeStream(this.stream);
 		this.stream = undefined;
 	}
 
@@ -299,42 +305,34 @@ export class Studio {
 	 */
 	snap(locale: { taken: (index: number) => string; coverTaken: string }) {
 		const video = this.video;
-		const taken = this.taken;
-		if (!video?.videoWidth || !taken || this.view !== 'camera') return;
+		if (!video?.videoWidth || this.view !== 'camera') return;
 		wake();
 		const quality = pictureQuality[this.settings.pictures];
 		const camera = { width: video.videoWidth, height: video.videoHeight };
-		const size = this.story?.width
-			? { width: this.story.width, height: this.story.height }
-			: storySize(camera, this.settings.shape, quality.long);
+		const size = this.#sizeFor(camera);
 		const crop = coverCrop(camera, size);
-		const files = this.#shutter.take(video, crop, size, this.mirrored, taken, quality.jpeg);
+		// The page shows the picture just drawn while its files are made and written.
+		const shown = document.createElement('canvas');
+		const files = this.#shutter.take(video, crop, size, this.mirrored, shown, quality.jpeg);
 		click();
 		tap();
 		this.shots++;
 		const picture = crypto.randomUUID();
 		const thumb = files.then(({ thumb }) => URL.createObjectURL(thumb));
-		// The page shows the picture just drawn while its files are made and written.
-		const shown = document.createElement('canvas');
-		shown.width = taken.width;
-		shown.height = taken.height;
-		shown.getContext('2d')!.drawImage(taken, 0, 0);
 
 		if (this.retaking && this.page) {
 			const page = this.page;
 			const at = this.index;
 			// The mouths were drawn on the old picture, so they go, and a voice that was only a mouth with them.
-			const voices = toldVoices(page).map(({ mouth: _, ...voice }) => voice);
+			const voices = retakenVoices(page);
 			this.voiceAt = 0;
 			// The old thumbnail stays in the strip until the new one is made.
 			this.pages[at] = { ...this.pages[at], page: { ...page, picture, voices } };
 			this.retaking = false;
 			this.view = 'page';
-			this.picture = shown;
-			this.#write(async () => {
-				const saved = await replacePicture(this.story!.id, page.id, picture, await files);
-				if (saved) this.story = saved;
-			});
+			this.#keep(picture, shown);
+			const story = this.story!.id;
+			this.#save(async () => replacePicture(story, page.id, picture, await files));
 			void thumb.then((address) => this.#setThumb(page.id, address));
 			this.announcement = at ? locale.taken(at) : locale.coverTaken;
 			return;
@@ -347,7 +345,7 @@ export class Studio {
 		this.index = at;
 		this.voiceAt = 0;
 		this.view = 'page';
-		this.picture = shown;
+		this.#keep(picture, shown);
 		const starting = !this.story;
 		if (starting) {
 			this.story = {
@@ -362,13 +360,12 @@ export class Studio {
 			this.onStarted?.(this.story.id);
 		}
 		const story = $state.snapshot(this.story!);
-		this.#write(async () => {
+		this.#save(async () => {
 			if (starting) {
 				await createStory(story);
 				void keepStories();
 			}
-			const saved = await addPage(story.id, page, await files, after);
-			if (saved) this.story = saved;
+			return addPage(story.id, page, await files, after);
 		});
 		void thumb.then((address) => this.#setThumb(page.id, address));
 		this.announcement = at ? locale.taken(at) : locale.coverTaken;
@@ -420,20 +417,14 @@ export class Studio {
 	}
 
 	/** Changes the open page's chosen voice, or adds it, both on the page and on the device. */
-	#changeVoice(
-		change: (voice: Voice) => Voice | undefined,
-		write: (storyId: string, pageId: string, voiceId: string) => Promise<Story | undefined>
-	) {
+	#changeVoice(change: (voice: Voice) => Voice | undefined) {
 		const page = this.page;
 		if (!page || !this.story) return;
 		const id = this.voice?.id ?? crypto.randomUUID();
 		const voices = withVoice(page.voices, id, change);
 		this.pages[this.index] = { ...this.pages[this.index], page: { ...page, voices } };
 		const story = this.story.id;
-		this.#write(async () => {
-			const saved = await write(story, page.id, id);
-			if (saved) this.story = saved;
-		});
+		this.#save(() => changeVoice(story, page.id, id, change));
 		const at = voices.findIndex((voice) => voice.id === id);
 		this.voiceAt = at < 0 ? Math.max(0, Math.min(this.voiceAt, voices.length - 1)) : at;
 	}
@@ -445,17 +436,12 @@ export class Studio {
 		this.#stopVoice();
 		this.#telling = { page: this.page.id, voice: this.voice?.id ?? crypto.randomUUID() };
 		this.voiceProblem = undefined;
-		this.#released = false;
 		const attempt = ++this.#talking;
 		listen(true);
 		try {
 			const stream = await openMicrophone();
 			// Let go before it opened, or pressed again meanwhile: this stream isn't needed.
-			if (this.#released || attempt !== this.#talking) {
-				for (const track of stream.getTracks()) track.stop();
-				if (attempt === this.#talking) listen(false);
-				return;
-			}
+			if (attempt !== this.#talking) return closeStream(stream);
 			this.#recorder = new VoiceRecorder(stream);
 			this.#listening = listenTo(stream);
 			this.#recorder.start();
@@ -474,8 +460,12 @@ export class Studio {
 		told: (index: number) => string;
 		coverTold: string;
 	}): Promise<'told' | 'short' | undefined> {
-		this.#released = true;
-		if (!this.recording) return undefined;
+		this.#talking++;
+		if (!this.recording) {
+			// Let go before the microphone opened: what plays now is only heard.
+			listen(false);
+			return undefined;
+		}
 		const finishing = this.#finish(locale);
 		this.#finishing = finishing;
 		return finishing;
@@ -498,19 +488,17 @@ export class Studio {
 		const index = this.pages.findIndex(({ page }) => page.id === telling.page);
 		if (index < 0 || !this.story) return undefined;
 		const page = this.pages[index].page;
-		const voices = withVoice(page.voices, telling.voice, (voice) => ({ ...voice, sound, seconds }));
+		const told = toldAs({ sound, seconds });
+		const voices = withVoice(page.voices, telling.voice, told);
 		this.pages[index] = { ...this.pages[index], page: { ...page, voices } };
 		const story = this.story.id;
-		this.#write(async () => {
-			const saved = await setVoice(story, page.id, telling.voice, { sound, seconds });
-			if (saved) this.story = saved;
-		});
+		this.#save(() => changeVoice(story, page.id, telling.voice, told));
 		this.announcement = at ? locale.told(at) : locale.coverTold;
 		if (this.page?.id !== page.id) return 'told';
-		const told = voices.findIndex((voice) => voice.id === telling.voice);
-		if (told >= 0) {
-			this.voiceAt = told;
-			if (hearing === this.#hearing) void this.hear(told);
+		const chosen = voices.findIndex((voice) => voice.id === telling.voice);
+		if (chosen >= 0) {
+			this.voiceAt = chosen;
+			if (hearing === this.#hearing) void this.hear(chosen);
 		}
 		return 'told';
 	}
@@ -526,12 +514,17 @@ export class Studio {
 		return keep ? sound : undefined;
 	}
 
+	/** Plays the open page's voices, or stops them if they play. */
+	toggleHearing() {
+		if (this.speaking) this.#stopVoice();
+		else void this.hear();
+	}
+
 	/**
-	 * Plays the open page's voices one after another, each moving its own mouth, or only the voice at `only`; or
-	 * stops them if they play.
+	 * Plays the open page's voices from the start, one after another, each moving its own mouth, or only the
+	 * voice at `only`.
 	 */
 	async hear(only?: number) {
-		if (this.speaking && only === undefined) return this.#stopVoice();
 		this.#stopVoice();
 		const page = this.page;
 		if (!page) return;
@@ -542,11 +535,12 @@ export class Studio {
 		if (!heard.length) return;
 		wake();
 		this.speaking = true;
-		for (const [step, { voice, at }] of heard.entries()) {
-			const decoded = this.#heard.get(voice.id) ?? (await decodeVoice(voice.sound!));
+		// Every voice is decoded at once, so the next is ready when the one before ends.
+		const decoding = heard.map(({ voice }) => this.#decoded(voice.id, voice.sound!));
+		for (const [step, { at }] of heard.entries()) {
+			const decoded = await decoding[step];
 			if (run !== this.#hearing || this.page?.id !== page.id) return;
 			if (!decoded) continue;
-			this.#heard.set(voice.id, decoded);
 			if (step > 0) {
 				await new Promise((resolve) => setTimeout(resolve, betweenVoices * 1000));
 				if (run !== this.#hearing) return;
@@ -560,6 +554,15 @@ export class Studio {
 		this.#voice = undefined;
 		this.speaking = false;
 		this.speakingAt = undefined;
+	}
+
+	/** A voice decoded, kept by its ID for playing again, unless it was told again meanwhile. */
+	async #decoded(id: string, sound: Blob) {
+		const kept = this.#heard.get(id);
+		if (kept) return kept;
+		const decoded = await decodeVoice(sound);
+		if (decoded && !this.#heard.has(id)) this.#heard.set(id, decoded);
+		return decoded;
 	}
 
 	/** Stops the page's voices playing. */
@@ -592,10 +595,7 @@ export class Studio {
 		if (!this.page) return;
 		// A plain copy: one made from the page's state can't be kept in the device's store as it is.
 		mouth = mouth && $state.snapshot(mouth);
-		this.#changeVoice(
-			({ mouth: _, ...voice }) => (mouth ? { ...voice, mouth } : voice.sound ? voice : undefined),
-			(story, page, voice) => setMouth(story, page, voice, mouth)
-		);
+		this.#changeVoice(mouthedAs(mouth));
 		if (mouth && this.voice?.sound) void this.hear(this.voiceAt);
 	}
 
@@ -603,10 +603,8 @@ export class Studio {
 	removeVoice() {
 		if (!this.voice) return;
 		this.#stopVoice();
-		this.#changeVoice(
-			() => undefined,
-			(story, page, voice) => removeVoice(story, page, voice)
-		);
+		this.#heard.delete(this.voice.id);
+		this.#changeVoice(() => undefined);
 	}
 
 	/** Gives the front cover the colour, the pattern, or the picture's shape a child picked. */
@@ -656,10 +654,7 @@ export class Studio {
 		if (!story || !cover) return false;
 		const chosen = { ...cover, ...change };
 		this.#cover = chosen;
-		this.#write(async () => {
-			const saved = await setCover(story.id, chosen);
-			if (saved) this.story = saved;
-		});
+		this.#save(() => setCover(story.id, chosen));
 		return true;
 	}
 
@@ -681,10 +676,7 @@ export class Studio {
 		if (!story) return;
 		const id = story.id;
 		const order = this.pages.map(({ page }) => page.id);
-		this.#write(async () => {
-			const saved = await orderPages(id, order);
-			if (saved) this.story = saved;
-		});
+		this.#save(() => orderPages(id, order));
 	}
 
 	/** Moves the open page one place earlier or later: what dragging it in the strip does, for one press. */
@@ -707,13 +699,11 @@ export class Studio {
 		const at = this.index;
 		const [gone] = this.pages.splice(at, 1);
 		if (gone?.thumb) URL.revokeObjectURL(gone.thumb);
-		this.#pictures.get(page.picture)?.close();
+		release(this.#pictures.get(page.picture));
 		this.#pictures.delete(page.picture);
+		for (const { id } of page.voices) this.#heard.delete(id);
 		const id = this.story.id;
-		this.#write(async () => {
-			const saved = await deletePage(id, page.id);
-			if (saved) this.story = saved;
-		});
+		this.#save(() => deletePage(id, page.id));
 		this.announcement = locale.removed;
 		if (!this.pages.length) {
 			this.index = 0;
@@ -733,8 +723,14 @@ export class Studio {
 		return this.story;
 	}
 
-	#write(change: () => Promise<void>) {
-		this.#writes = this.#writes.then(change).catch((error) => console.error(error));
+	/** Writes a change after those before it, and takes the story as it was saved. */
+	#save(write: () => Promise<Story | undefined>) {
+		this.#writes = this.#writes
+			.then(async () => {
+				const saved = await write();
+				if (saved) this.story = saved;
+			})
+			.catch((error) => console.error(error));
 	}
 
 	#setThumb(pageId: string, address: string) {
@@ -759,24 +755,19 @@ export class Studio {
 		const bitmap = await decode(getImage, page.picture);
 		if (!bitmap) return;
 		if (this.page?.picture !== page.picture) return bitmap.close();
-		this.#pictures.set(page.picture, bitmap);
-		// A few pictures stay decoded; a tablet's memory is better spent elsewhere.
-		for (const [id, old] of this.#pictures) {
-			if (this.#pictures.size <= 6) break;
-			if (id === page.picture) continue;
-			old.close();
-			this.#pictures.delete(id);
-		}
-		this.picture = bitmap;
+		this.#keep(page.picture, bitmap);
 	}
-}
 
-const key = Symbol('studio');
-
-export function provideStudio(studio: Studio) {
-	setContext(key, studio);
-}
-
-export function useStudio(): Studio {
-	return getContext(key);
+	/** Shows a page's picture, and keeps it for going back and forth with a few others. */
+	#keep(id: string, picture: Picture) {
+		this.picture = picture;
+		this.#pictures.set(id, picture);
+		// A few pictures stay decoded; a tablet's memory is better spent elsewhere.
+		for (const [kept, old] of this.#pictures) {
+			if (this.#pictures.size <= 6) break;
+			if (kept === id) continue;
+			release(old);
+			this.#pictures.delete(kept);
+		}
+	}
 }

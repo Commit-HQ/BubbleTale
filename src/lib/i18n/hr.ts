@@ -178,7 +178,6 @@ export const hr: Messages = {
 				retake: 'Škljocni ovu stranicu ponovno.',
 				retakeCover: 'Škljocni naslovnicu ponovno.'
 			},
-			listening: 'Slušam…',
 			hear: 'Poslušaj ovu stranicu',
 			hearShort: 'Poslušaj',
 			stopHearing: 'Zaustavi',

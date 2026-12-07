@@ -7,16 +7,20 @@
 // a page in perspective, so the turning page is drawn in narrow strips from the spine, each where the bent page
 // has it, larger the nearer it comes.
 
-import { drawFront, type Front } from './cover.ts';
-import type { Size } from './geometry.ts';
-import { drawTalking } from './mouth.ts';
+import { drawPage, type Front } from './cover.ts';
+import { decode } from './decode.ts';
+import { clamp01, type Context, type Size } from './geometry.ts';
+import { getImage } from './stories.ts';
 import { videoFps } from './timeline.ts';
 import type { VideoPage } from './video.worker.ts';
 
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-
 /** The covers at the video's size: the front without its picture (cover.ts), and the back. */
 export type Covers = { front: Front; back: CanvasImageSource };
+
+/** A page's picture, decoded for `drawShown`; the back cover has none of its own. */
+export function readShown(page: VideoPage | undefined) {
+	return page && page.kind !== 'back' ? decode(getImage, page.picture) : Promise.resolve(null);
+}
 
 /** The mouth that talks on a page at `frame`, and how far it's open. */
 export function talkingAt(page: VideoPage, frame: number) {
@@ -41,8 +45,7 @@ export function drawShown(
 		return;
 	}
 	const { mouth, open } = talkingAt(page, frame);
-	if (page.kind === 'cover') drawFront(context, size, covers.front, picture, mouth, open);
-	else drawTalking(context, picture, { x: 0, y: 0, ...size }, mouth, open);
+	drawPage(context, size, page.kind === 'cover' ? covers.front : undefined, picture, mouth, open);
 }
 
 /** How long the closed book takes to slide into the middle, in seconds. */
@@ -53,7 +56,7 @@ export const closedSlide = 0.6;
  * widths: a whole width, where the last page's turn left it, at first, and none once it has slid in.
  */
 export function closedAway(frame: number, fps = videoFps) {
-	const share = Math.max(0, Math.min(1, (frame + 1) / Math.round(closedSlide * fps)));
+	const share = clamp01((frame + 1) / Math.round(closedSlide * fps));
 	return 1 - share * share * (3 - 2 * share);
 }
 
@@ -91,7 +94,7 @@ function drawClosed(context: Context, size: Size, back: CanvasImageSource, frame
 /** How far a page has turned at the `at`th of a turn's `frames`: slowly as it's lifted, then quicker, then
  * slowly again, from just after lying to just before it's gone. */
 export function turned(at: number, frames: number) {
-	const share = Math.max(0, Math.min(1, (at + 1) / (frames + 1)));
+	const share = clamp01((at + 1) / (frames + 1));
 	return share * share * (3 - 2 * share);
 }
 
@@ -114,7 +117,7 @@ export function bend(progress: number, hard: boolean) {
 	let z = 0;
 	for (let strip = 0; strip < strips; strip++) {
 		const along = (strip + 0.5) / strips;
-		const share = Math.max(0, Math.min(1, progress * (1 + lag) - lag * (1 - along)));
+		const share = clamp01(progress * (1 + lag) - lag * (1 - along));
 		const angle = most * share;
 		x += Math.cos(angle) / strips;
 		z += Math.sin(angle) / strips;
@@ -212,4 +215,47 @@ export function drawTurning(
 		context.fillRect(left, top, across, tall);
 	}
 	context.restore();
+}
+
+/**
+ * The two pictures a page turns between, drawn once as its turn starts: the page as it last shows, and the next
+ * as it first shows. The last page's back is the back cover: turning it closes the book, with nothing under it
+ * but the dark room.
+ */
+export function drawTurnEnds(
+	leaving: Context,
+	coming: Context,
+	size: Size,
+	covers: Covers,
+	page: VideoPage,
+	picture: CanvasImageSource | null,
+	after: VideoPage,
+	following: CanvasImageSource | null
+) {
+	drawShown(leaving, size, covers, page, picture, page.frames - 1);
+	if (after.kind === 'back') drawRoom(coming, size);
+	else drawShown(coming, size, covers, after, following, 0);
+}
+
+/** A page turning over to `after` at the `at`th frame of its turn, between what `drawTurnEnds` drew. */
+export function drawTurnAt(
+	context: Context,
+	size: Size,
+	covers: Covers,
+	page: VideoPage,
+	after: VideoPage,
+	leaving: CanvasImageSource,
+	coming: CanvasImageSource,
+	at: number
+) {
+	const back = after.kind === 'back' ? covers.back : undefined;
+	drawTurning(
+		context,
+		size,
+		leaving,
+		coming,
+		turned(at, page.turning),
+		page.kind === 'cover',
+		back
+	);
 }

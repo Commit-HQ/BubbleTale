@@ -3,7 +3,7 @@
 // microphone is on only while the button is held. Browser-only, but for laying the pages' voices along a story,
 // which is plain arithmetic.
 
-import { CameraError, problemOf } from './camera.ts';
+import { CameraError, closeStream, problemOf } from './camera.ts';
 
 /** The first kind of sound file this browser's recorder writes. */
 function recordedType() {
@@ -57,7 +57,7 @@ export class VoiceRecorder {
 				recorder.stop();
 			});
 		}
-		for (const track of this.#stream.getTracks()) track.stop();
+		closeStream(this.#stream);
 		if (!this.#chunks.length) return undefined;
 		return new Blob(this.#chunks, { type: recorder.mimeType.split(';')[0] });
 	}

@@ -5,7 +5,7 @@
 	import { wake } from '#lib/studio/sound.ts';
 	import type { Voice } from '#lib/studio/stories.ts';
 	import type { Snippet } from 'svelte';
-	import { voiceColours } from './ui.ts';
+	import { voiceColour } from './ui.ts';
 
 	// The characters that talk on the open page, one round button each in its colour, in the order they're heard,
 	// one under another with their rows beside them, and a dashed one for someone new while there's room. Each button does three things, told apart by what the
@@ -45,7 +45,7 @@
 		onstop: () => void;
 		ontap: (at: number) => void;
 		/** What shows beside each button, in its row: the character's name, how long it talked, its controls. */
-		row?: Snippet<[{ at: number; voice: Voice | undefined }]>;
+		row: Snippet<[{ at: number; voice: Voice | undefined }]>;
 	} = $props();
 
 	/** How long a finger rests on a button before it talks, so a drag can start first. */
@@ -67,10 +67,10 @@
 	let keyed = $state<number>();
 	let ring = $state(0);
 
-	const colour = (at: number) => voiceColours[at % voiceColours.length];
+	/** Each character's button, and the dashed one, with no voice, while there's room. */
 	const buttons = $derived([
-		...voices.map((voice, at) => ({ at, voice, fresh: false })),
-		...(room ? [{ at: voices.length, voice: undefined, fresh: true }] : [])
+		...voices.map((voice, at) => ({ at, voice })),
+		...(room ? [{ at: voices.length, voice: undefined }] : [])
 	]);
 	/** Where the button a finger is on is now, or -1 if it's gone. */
 	const indexOf = (key: string) =>
@@ -83,7 +83,7 @@
 	// A button whose voice has gone, as another page opened, lets go of the finger on it, which it won't hear lift;
 	// so do the buttons when they go, as the camera opens or the page is watched.
 	$effect(() => {
-		if (press && pressed < 0) cancel();
+		if (press && pressed < 0) finish(true);
 	});
 	$effect(() => () => finish(true));
 
@@ -105,8 +105,8 @@
 		const from = { x: event.clientX, y: event.clientY };
 		press = { pointer: event.pointerId, key, from, where: from, mode: 'wait' };
 		// The finger is heard lifting wherever it is, even if its button has gone meanwhile.
-		addEventListener('pointerup', lifted);
-		addEventListener('pointercancel', lifted);
+		addEventListener('pointerup', up);
+		addEventListener('pointercancel', up);
 		clearTimeout(timer);
 		timer = setTimeout(() => {
 			if (press?.mode !== 'wait') return;
@@ -126,21 +126,17 @@
 		if (press.mode === 'carry') oncarry(indexOf(press.key), press.where);
 	}
 
-	function lifted(event: PointerEvent) {
-		up(event, event.type === 'pointercancel');
-	}
-
-	function up(event: PointerEvent, cancelled = false) {
+	function up(event: PointerEvent) {
 		if (press?.pointer !== event.pointerId) return;
-		finish(cancelled);
+		finish(event.type === 'pointercancel');
 	}
 
 	/** Lets go of the button: a voice told stops, a button carried drops, a tap plays. */
 	function finish(cancelled: boolean) {
 		if (!press) return;
 		clearTimeout(timer);
-		removeEventListener('pointerup', lifted);
-		removeEventListener('pointercancel', lifted);
+		removeEventListener('pointerup', up);
+		removeEventListener('pointercancel', up);
 		const { mode, key } = press;
 		const at = indexOf(key);
 		press = undefined;
@@ -150,10 +146,6 @@
 			return oncarry(at, undefined);
 		}
 		if (!cancelled && at >= 0) ontap(at);
-	}
-
-	function cancel() {
-		finish(true);
 	}
 
 	/** Focus leaving a button held with a key stops its voice, since the key's lifting goes elsewhere. */
@@ -178,8 +170,9 @@
 </script>
 
 <div class="flex flex-col items-stretch gap-2" role="group" aria-label={t.voices}>
-	{#each buttons as { at, voice, fresh } (voice?.id ?? 'new')}
+	{#each buttons as { at, voice } (voice?.id ?? 'new')}
 		{@const now = talking === at}
+		{@const fresh = !voice}
 		<div class="flex items-center gap-2">
 			<button
 				type="button"
@@ -190,16 +183,14 @@
 					: ''} {speaking === at ? 'scale-110' : ''} {pressed === at && press?.mode === 'carry'
 					? 'opacity-30'
 					: ''}"
-				style:background-color={fresh ? undefined : colour(at)}
-				aria-label={fresh || !voice
+				style:background-color={fresh ? undefined : voiceColour(at)}
+				aria-label={!voice
 					? t.addVoice
 					: t.voice(voice.mouth ? t.character(at + 1) : t.narrator, Boolean(voice.sound))}
 				aria-pressed={fresh ? undefined : at === chosen}
 				disabled={recording && !now}
 				onpointerdown={(event) => down(event, voice?.id ?? 'new')}
 				onpointermove={move}
-				onpointerup={(event) => up(event)}
-				onpointercancel={(event) => up(event, true)}
 				onkeydown={(event) => key(event, at, true)}
 				onkeyup={(event) => key(event, at, false)}
 				onblur={() => blur(at)}
@@ -229,7 +220,7 @@
 					</span>
 				{/if}
 			</button>
-			{#if row}{@render row({ at, voice })}{/if}
+			{@render row({ at, voice })}
 		</div>
 	{/each}
 </div>
@@ -240,7 +231,7 @@
 		class="pointer-events-none fixed z-50 grid size-14 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-night opacity-80 shadow-2xl ring-4 ring-white"
 		style:left="{press.where.x}px"
 		style:top="{press.where.y}px"
-		style:background-color={colour(pressed)}
+		style:background-color={voiceColour(pressed)}
 		aria-hidden="true"
 	>
 		<Icon name="smile" class="size-7" />

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { drawTalking, type Box, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import type { Rect } from '#lib/studio/geometry.ts';
+	import { drawTalking, toScreen, type Mouth, type Point } from '#lib/studio/mouth.ts';
 
 	// A magnifying glass over a finger on the stage, so what's under the finger shows: the picture close up, drawn
 	// from the picture itself so it's sharp, with the mouth being placed or moved. Above the finger, or beside it
@@ -14,7 +15,7 @@
 	}: {
 		picture: CanvasImageSource;
 		/** Where the picture is on the stage. */
-		area: Box;
+		area: Rect;
 		/** The point the glass looks at, on the stage. */
 		at: Point;
 		lines?: { mouth: Mouth; colour: string }[];
@@ -64,9 +65,11 @@
 		for (const { mouth, colour } of lines) {
 			context.strokeStyle = colour;
 			context.lineWidth = 5 * ratio;
+			const a = toScreen(mouth.a, box);
+			const b = toScreen(mouth.b, box);
 			context.beginPath();
-			context.moveTo(box.x + mouth.a.x * box.width, box.y + mouth.a.y * box.height);
-			context.lineTo(box.x + mouth.b.x * box.width, box.y + mouth.b.y * box.height);
+			context.moveTo(a.x, a.y);
+			context.lineTo(b.x, b.y);
 			context.stroke();
 		}
 		// Where the finger points, in black and white so it shows on any drawing.

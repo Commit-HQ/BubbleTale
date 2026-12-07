@@ -4,7 +4,7 @@
 	import type { Point } from '#lib/studio/mouth.ts';
 	import type { Voice } from '#lib/studio/stories.ts';
 	import Characters from './Characters.svelte';
-	import { pillButton, voiceColours } from './ui.ts';
+	import { pillButton, voiceColour } from './ui.ts';
 
 	// Beside the open page, who says what on it: one row for each character, in the order they talk, and one for
 	// someone new while there's room. A row is the character's button, which places its mouth, talks, and plays
@@ -76,7 +76,7 @@
 					<span
 						class="h-2.5 rounded-full"
 						style:width="{Math.min(100, 12 + voice.seconds * 4.4)}%"
-						style:background-color={voiceColours[at % voiceColours.length]}
+						style:background-color={voiceColour(at)}
 						aria-hidden="true"
 					></span>
 					<span class="shrink-0 text-sm text-white/70">{t.seconds(Math.round(voice.seconds))}</span>

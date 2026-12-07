@@ -6,12 +6,12 @@ import {
 	sheetOf,
 	sheetsFor,
 	closedShift,
-	silentPage,
 	storyPage,
 	talkingSize,
 	waitAfter,
 	type Sheet
 } from './book.ts';
+import { silentPage } from './timeline.ts';
 
 /** A book's sheets in short: C the front cover, E an endpaper, B the back cover, and the story's pages by number. */
 const short = (sheets: Sheet[]) =>
@@ -66,7 +66,7 @@ it('lies open on two pages only when they stand and the screen lies', () => {
 });
 
 it('waits longer on a page that has nothing to hear', () => {
-	expect(waitAfter(false)).toBe(silentPage);
+	expect(waitAfter(false)).toBe(silentPage * 1000);
 	expect(waitAfter(true)).toBeLessThan(waitAfter(false));
 });
 

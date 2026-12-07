@@ -4,7 +4,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
 	import { cloths, type Cover } from '#lib/studio/cover.ts';
-	import { isTold, toldVoices } from '#lib/studio/stories.ts';
+	import { toldVoices } from '#lib/studio/stories.ts';
 	import type { Size } from '#lib/studio/geometry.ts';
 	import { tap } from '#lib/studio/sound.ts';
 	import type { PageView } from '#lib/studio/studio.svelte.ts';
@@ -198,7 +198,7 @@
 						: 'opacity-80 ring-1 ring-white/15 hover:opacity-100'} {board ? 'p-1 pl-2' : ''}"
 				style:aspect-ratio={ratio}
 				style:background-color={board}
-				aria-label={at ? t.page(at, isTold(page)) : t.coverPage(isTold(page))}
+				aria-label={at ? t.page(at, told > 0) : t.coverPage(told > 0)}
 				aria-current={open}
 				onpointerdown={(event) => down(event, page.id)}
 				onclick={() => performance.now() - dropped > 400 && onselect(at)}

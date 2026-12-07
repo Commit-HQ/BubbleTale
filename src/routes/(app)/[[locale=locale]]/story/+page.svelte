@@ -10,14 +10,14 @@
 	import ShutterButton from '#lib/app/ShutterButton.svelte';
 	import Stage from '#lib/app/Stage.svelte';
 	import VideoDialog from '#lib/app/VideoDialog.svelte';
-	import { pillButton, roundButton, smallButton, voiceColours } from '#lib/app/ui.ts';
+	import { pillButton, roundButton, smallButton, voiceColour } from '#lib/app/ui.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatDate, messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
 	import type { Mouth, Point } from '#lib/studio/mouth.ts';
 	import { wake } from '#lib/studio/sound.ts';
 	import { isTold, type Story } from '#lib/studio/stories.ts';
-	import { Studio, shutterRest } from '#lib/studio/studio.svelte.ts';
+	import { Studio } from '#lib/studio/studio.svelte.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -61,31 +61,18 @@
 	const voices = $derived(studio.page?.voices ?? []);
 	/** The chosen character, unless a new one is. */
 	const chosen = $derived(studio.voiceAt < voices.length ? studio.voiceAt : -1);
-	const hint = $derived(
-		live
-			? studio.retaking
-				? studio.index
-					? t.studio.hints.retake
-					: t.studio.hints.retakeCover
-				: studio.pages.length
-					? ''
-					: t.studio.hints.first
-			: carrying
-				? t.studio.hints.dragging
-				: studio.recording
-					? t.studio.hints.talking
-					: voices.some((voice) => voice.mouth && !voice.sound)
-						? t.studio.hints.placed
-						: studio.onCover
-							? pageTold
-								? studio.pages.length > 1
-									? t.studio.hints.next
-									: t.studio.hints.afterCover
-								: t.studio.hints.cover
-							: pageTold
-								? t.studio.hints.next
-								: t.studio.hints.talk
-	);
+	const hint = $derived.by(() => {
+		const hints = t.studio.hints;
+		if (live) {
+			if (studio.retaking) return studio.index ? hints.retake : hints.retakeCover;
+			return studio.pages.length ? '' : hints.first;
+		}
+		if (carrying) return hints.dragging;
+		if (studio.recording) return hints.talking;
+		if (voices.some((voice) => voice.mouth && !voice.sound)) return hints.placed;
+		if (!pageTold) return studio.onCover ? hints.cover : hints.talk;
+		return studio.onCover && studio.pages.length === 1 ? hints.afterCover : hints.next;
+	});
 	/** The back cover's words, for the book and the video. */
 	const backWords = (story: Story) => ({
 		end: t.book.end,
@@ -145,19 +132,11 @@
 		if (pageTold) void studio.hear();
 	}
 
-	/** A tap on the page watched hears it again, or stops it. */
-	function replay() {
-		if (studio.speaking) studio.stopHearing();
-		else if (pageTold) void studio.hear();
-	}
-
 	/** The page before or after, watched, and heard. */
 	async function turn(by: -1 | 1) {
 		const to = studio.index + by;
 		if (!studio.pages[to]) return;
 		await studio.select(to);
-		// From its start: a quicker turn may have started the page already, and `hear` alone would stop it.
-		studio.stopHearing();
 		if (pageTold) void studio.hear();
 	}
 
@@ -203,7 +182,8 @@
 		if (reading || saving || asking || removing || removingVoice) return;
 		if (watching) {
 			if (event.key === 'Escape') watch(false);
-			else if (event.key === ' ' && !(event.target as Element).closest?.('button')) replay();
+			else if (event.key === ' ' && !(event.target as Element).closest?.('button'))
+				studio.toggleHearing();
 			else if (event.key === 'ArrowLeft') void turn(-1);
 			else if (event.key === 'ArrowRight') void turn(1);
 			return;
@@ -266,7 +246,7 @@
 	<!-- The page alone, as the book will show it: no lines, handles, or buttons over it. A dot for each character
 	lights up while it talks; a tap on the picture hears the page again. -->
 	<div class="watch fixed inset-0 grid studio grid-rows-[minmax(0,1fr)_auto] bg-black text-white">
-		<div class="relative min-h-0 p-2" role="presentation" onclick={replay}>
+		<div class="relative min-h-0 p-2" role="presentation" onclick={() => studio.toggleHearing()}>
 			<Stage {studio} t={t.studio} clean />
 		</div>
 		<div class="flex min-h-16 items-center justify-center gap-3 pb-2" aria-hidden="true">
@@ -276,7 +256,7 @@
 					at
 						? 'scale-125'
 						: 'opacity-35'}"
-					style:background-color={voiceColours[at % voiceColours.length]}
+					style:background-color={voiceColour(at)}
 				>
 					<Icon name={voice.mouth ? 'smile' : 'bookOpen'} class="size-5" />
 				</span>
@@ -480,9 +460,7 @@
 					{/if}
 					<ShutterButton
 						label={t.studio.shutter}
-						live
 						shots={studio.shots}
-						rest={shutterRest}
 						disabled={!studio.stream}
 						onclick={() => studio.snap(t.studio)}
 					/>
@@ -506,7 +484,7 @@
 					ontap={tap}
 					onhear={hearOne}
 					onremove={removeOne}
-					onhearall={() => studio.hear()}
+					onhearall={() => studio.toggleHearing()}
 					onwatch={() => watch(true)}
 				/>
 			{/if}

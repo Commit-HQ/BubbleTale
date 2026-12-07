@@ -7,6 +7,7 @@
 	import type { Quality } from '#lib/studio/settings.ts';
 	import { getImage, voiced, type Story } from '#lib/studio/stories.ts';
 	import { canShare, fileName, makeVideo, type Video } from '#lib/studio/video.ts';
+	import { brightButton } from './ui.ts';
 
 	// Making the story's video, then handing it on: shared to another app where the device can, such as the photo
 	// library or a messaging app, or saved as a file. Sharing needs a fresh tap, so it waits for one once the
@@ -135,11 +136,7 @@
 	{:else if phase === 'failed'}
 		<p class="mt-4 text-center text-white/75">{t.failedCopy}</p>
 		<div class="mt-6 flex flex-wrap justify-center gap-3">
-			<button
-				type="button"
-				class="inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night"
-				onclick={make}
-			>
+			<button type="button" class={brightButton} onclick={make}>
 				{t.retry}
 			</button>
 			<button

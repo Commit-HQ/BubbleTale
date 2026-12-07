@@ -2,10 +2,9 @@
 	import Bear from '#lib/components/Bear.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import { drawFront, frontOf, pictureBox } from '#lib/studio/cover.ts';
+	import { drawPage, frontOf, pictureBox } from '#lib/studio/cover.ts';
 	import { fit } from '#lib/studio/geometry.ts';
 	import {
-		drawTalking,
 		middleOf,
 		mouthAt,
 		moveEnd,
@@ -16,11 +15,11 @@
 		type Mouth,
 		type Point
 	} from '#lib/studio/mouth.ts';
-	import { stickerAt } from '#lib/studio/stickers.ts';
+	import { drawStickers, stickerAt } from '#lib/studio/stickers.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
 	import Loupe from './Loupe.svelte';
 	import MouthLines from './MouthLines.svelte';
-	import { voiceColours } from './ui.ts';
+	import { brightButton, voiceColour } from './ui.ts';
 
 	// The middle of the studio, in the story's shape: the camera while a page is taken, which shows exactly the part
 	// a picture keeps, or the open page, whose mouth talks while its voice plays or the child tells it. The first
@@ -153,14 +152,17 @@
 		if (canvas.width !== width) canvas.width = width;
 		if (canvas.height !== height) canvas.height = height;
 		const context = canvas.getContext('2d')!;
-		const area = { x: 0, y: 0, width, height };
-		const mouth = studio.activeMouth;
+		const area = { width, height };
 		const cover = studio.onCover ? studio.cover : undefined;
-		if (cover) drawFront(context, area, frontOf(area, cover), picture, mouth, studio.mouthOpen());
-		else drawTalking(context, picture, area, mouth, studio.mouthOpen());
+		// While a sticker is dragged, the stickers are drawn straight on: a layer kept for them would last only
+		// until the next move.
+		const dragging = Boolean(cover && holding?.moved);
+		const front = cover && frontOf(area, dragging ? { ...cover, stickers: [] } : cover);
+		drawPage(context, area, front, picture, studio.activeMouth, studio.mouthOpen());
+		if (cover && dragging) drawStickers(context, area, cover.stickers);
 	}
 
-	// Drawn again whenever what's on it changes, and every frame while a voice is heard, for the mouth.
+	// Drawn again whenever what's on it changes, and again and again while a mouth talks.
 	$effect(() => {
 		void [
 			studio.picture,
@@ -173,10 +175,14 @@
 			studio.cover
 		];
 		draw();
-		if (!studio.recording && !studio.speaking) return;
-		let frame = requestAnimationFrame(function loop() {
-			draw();
+		if (!studio.activeMouth) return;
+		// About thirty times a second, as the book's mouths move: enough for a mouth, less than a fast screen asks.
+		let last = 0;
+		let frame = requestAnimationFrame(function loop(now) {
 			frame = requestAnimationFrame(loop);
+			if (now - last < 33) return;
+			last = now;
+			draw();
 		});
 		return () => {
 			cancelAnimationFrame(frame);
@@ -333,18 +339,14 @@
 						picture={studio.picture}
 						{area}
 						at={grip.now}
-						lines={[
-							{ mouth: changed.mouth, colour: voiceColours[changed.at % voiceColours.length] }
-						]}
+						lines={[{ mouth: changed.mouth, colour: voiceColour(changed.at) }]}
 					/>
 				{:else if studio.picture && carrying && drop}
 					<Loupe
 						picture={studio.picture}
 						{area}
 						at={drop}
-						lines={landing
-							? [{ mouth: landing, colour: voiceColours[carrying.at % voiceColours.length] }]
-							: []}
+						lines={landing ? [{ mouth: landing, colour: voiceColour(carrying.at) }] : []}
 					/>
 				{/if}
 			</div>
@@ -398,11 +400,7 @@
 				<Bear class="mb-1 h-16 w-auto opacity-80" />
 				<h2 class="text-xl">{problem.title}</h2>
 				<p class="text-sm text-white/75">{problem.copy}</p>
-				<button
-					type="button"
-					class="mt-2 inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night"
-					onclick={() => studio.startCamera()}
-				>
+				<button type="button" class="mt-2 {brightButton}" onclick={() => studio.startCamera()}>
 					{t.retry}
 				</button>
 			</div>

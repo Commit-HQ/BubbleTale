@@ -80,9 +80,8 @@ export class Shutter {
 			size.height
 		);
 		context.setTransform(1, 0, 0, 1, 0, 0);
-		// Resizing a canvas clears it, so it's done only for a new story's size; a picture covers it whole.
-		if (shown.width !== size.width) shown.width = size.width;
-		if (shown.height !== size.height) shown.height = size.height;
+		shown.width = size.width;
+		shown.height = size.height;
 		shown.getContext('2d')!.drawImage(canvas, 0, 0);
 		const thumb = thumbSize(size);
 		if (canvas instanceof HTMLCanvasElement) return this.#encodeHere(canvas, thumb, quality);

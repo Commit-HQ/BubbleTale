@@ -5,46 +5,41 @@
 // opens follows how loud the voice is, so it works for any language, a song, or a miaow. The same drawing serves
 // the studio, the book, and the video, on the page or in a worker.
 
+import { clamp01, type Context, type Point, type Rect } from './geometry.ts';
+
 /** A point on a picture, as a share of its width and height, so it holds at any size. */
-export type Point = { x: number; y: number };
+export type { Point };
 
 /** The line across a mouth. `a` is always the left end, so the jaw drops to the line's right-hand side. */
 export type Mouth = { a: Point; b: Point };
-
-/** Where a picture is drawn on a canvas. */
-export type Box = { x: number; y: number; width: number; height: number };
-
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 /** A line drawn from right to left, turned around, so the jaw always drops downwards. */
 export function normalize(mouth: Mouth): Mouth {
 	return mouth.a.x <= mouth.b.x ? mouth : { a: mouth.b, b: mouth.a };
 }
 
-const share = (value: number) => Math.min(1, Math.max(0, value));
-
 /** A point on the screen, in `box`, as a share of the picture there, kept on the picture. */
-export function toShare(at: Point, box: Box): Point {
-	return { x: share((at.x - box.x) / box.width), y: share((at.y - box.y) / box.height) };
+export function toShare(at: Point, box: Rect): Point {
+	return { x: clamp01((at.x - box.x) / box.width), y: clamp01((at.y - box.y) / box.height) };
 }
 
 /** A share of the picture in `box` as a point on the screen. */
-export function toScreen(at: Point, box: Box): Point {
+export function toScreen(at: Point, box: Rect): Point {
 	return { x: box.x + at.x * box.width, y: box.y + at.y * box.height };
 }
 
 /** Whether a point on the screen is on the picture in `box`. */
-export function onPicture(at: Point, box: Box) {
+export function onPicture(at: Point, box: Rect) {
 	return at.x >= box.x && at.y >= box.y && at.x <= box.x + box.width && at.y <= box.y + box.height;
 }
 
 /** How wide a new mouth is on the screen: a drawn character's, more or less, and never too small to hold. */
-export function newWidth(box: Box) {
+export function newWidth(box: Rect) {
 	return Math.max(40, Math.min(box.width, box.height) * 0.14);
 }
 
 /** A level mouth `width` screen pixels wide, its middle at `centre`, on the picture in `box`. */
-export function mouthAt(centre: Point, width: number, box: Box): Mouth {
+export function mouthAt(centre: Point, width: number, box: Rect): Mouth {
 	return normalize({
 		a: toShare({ x: centre.x - width / 2, y: centre.y }, box),
 		b: toShare({ x: centre.x + width / 2, y: centre.y }, box)
@@ -52,7 +47,7 @@ export function mouthAt(centre: Point, width: number, box: Box): Mouth {
 }
 
 /** The middle of a mouth on the screen. */
-export function middleOf(mouth: Mouth, box: Box): Point {
+export function middleOf(mouth: Mouth, box: Rect): Point {
 	const a = toScreen(mouth.a, box);
 	const b = toScreen(mouth.b, box);
 	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -62,7 +57,7 @@ export function middleOf(mouth: Mouth, box: Box): Point {
  * A mouth as wide and turned as `mouth`, moved so its middle is at `centre` on the screen, as near as it can be
  * while all of it stays on the picture: it stops at the edge rather than shrinking against it.
  */
-export function moveMouth(mouth: Mouth, centre: Point, box: Box): Mouth {
+export function moveMouth(mouth: Mouth, centre: Point, box: Rect): Mouth {
 	const a = toScreen(mouth.a, box);
 	const b = toScreen(mouth.b, box);
 	const half = { x: (b.x - a.x) / 2, y: (b.y - a.y) / 2 };
@@ -77,7 +72,7 @@ export function moveMouth(mouth: Mouth, centre: Point, box: Box): Mouth {
 }
 
 /** A mouth with one of its ends moved to `at` on the screen, turned around if it's now drawn right to left. */
-export function moveEnd(mouth: Mouth, end: 'a' | 'b', at: Point, box: Box): Mouth {
+export function moveEnd(mouth: Mouth, end: 'a' | 'b', at: Point, box: Rect): Mouth {
 	return normalize({ ...mouth, [end]: toShare(at, box) });
 }
 
@@ -86,7 +81,7 @@ function fromLine(at: Point, a: Point, b: Point) {
 	const dx = b.x - a.x;
 	const dy = b.y - a.y;
 	const long = dx * dx + dy * dy;
-	const t = long ? share(((at.x - a.x) * dx + (at.y - a.y) * dy) / long) : 0;
+	const t = long ? clamp01(((at.x - a.x) * dx + (at.y - a.y) * dy) / long) : 0;
 	return Math.hypot(at.x - (a.x + t * dx), at.y - (a.y + t * dy));
 }
 
@@ -97,7 +92,7 @@ function fromLine(at: Point, a: Point, b: Point) {
 export function partUnder(
 	mouths: (Mouth | undefined)[],
 	at: Point,
-	box: Box,
+	box: Rect,
 	reach = 22
 ): { at: number; part: 'a' | 'b' | 'line' } | undefined {
 	let found: { at: number; part: 'a' | 'b' | 'line' } | undefined;
@@ -130,7 +125,7 @@ export function partUnder(
 
 /** How far the mouth opens, from 0 to 1, for a loudness from 0 to 1: a room's hum keeps it shut. */
 export function opening(loudness: number) {
-	return Math.max(0, Math.min(1, (loudness - 0.18) / 0.62));
+	return clamp01((loudness - 0.18) / 0.62);
 }
 
 /**
@@ -140,14 +135,14 @@ export function opening(loudness: number) {
 export function drawTalking(
 	context: Context,
 	picture: CanvasImageSource,
-	box: Box,
+	box: Rect,
 	mouth: Mouth | undefined,
 	open: number
 ) {
 	context.drawImage(picture, box.x, box.y, box.width, box.height);
 	if (!mouth) return;
-	const a = { x: box.x + mouth.a.x * box.width, y: box.y + mouth.a.y * box.height };
-	const b = { x: box.x + mouth.b.x * box.width, y: box.y + mouth.b.y * box.height };
+	const a = toScreen(mouth.a, box);
+	const b = toScreen(mouth.b, box);
 	const length = Math.hypot(b.x - a.x, b.y - a.y);
 	if (length < 2) return;
 	const half = length / 2;
@@ -156,7 +151,7 @@ export function drawTalking(
 	// Down, as the line sees it.
 	const normal = { x: -Math.sin(angle), y: Math.cos(angle) };
 	const depth = half * 0.8;
-	const drop = Math.max(0, Math.min(1, open)) * depth * 0.62;
+	const drop = clamp01(open) * depth * 0.62;
 	if (drop < 0.5) return;
 
 	const jaw = () => {

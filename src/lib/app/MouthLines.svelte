@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { toScreen, type Box, type Mouth } from '#lib/studio/mouth.ts';
-	import { voiceColours } from './ui.ts';
+	import type { Rect } from '#lib/studio/geometry.ts';
+	import { toScreen, type Mouth } from '#lib/studio/mouth.ts';
+	import { voiceColour } from './ui.ts';
 
 	// The open page's mouths, as lines in their characters' colours over the picture, with a round handle at each
 	// end, where a finger takes hold of them: the middle moves a mouth, an end stretches or turns it. The chosen
@@ -14,7 +15,7 @@
 	}: {
 		/** The page's voices' mouths, in order, as a finger is changing them. */
 		mouths: (Mouth | undefined)[];
-		area: Box;
+		area: Rect;
 		chosen?: number;
 		/** A voice whose line isn't shown, so its mouth is seen talking. */
 		hide?: number;
@@ -35,7 +36,7 @@
 		{@const a = toScreen(mouth.a, area)}
 		{@const b = toScreen(mouth.b, area)}
 		{@const thick = Math.min(strong ? 9 : 6, Math.max(3, Math.hypot(b.x - a.x, b.y - a.y) * 0.25))}
-		{@const colour = voiceColours[at % voiceColours.length]}
+		{@const colour = voiceColour(at)}
 		<g opacity={strong || chosen < 0 ? 1 : 0.7}>
 			<line
 				x1={a.x}

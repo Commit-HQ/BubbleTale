@@ -1,17 +1,22 @@
 // Class names shared by the app's screens. The studio is a dark room with big round buttons, sized for small
 // fingers; the stories' page has the site's light glass.
 
+const round =
+	'grid shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-sky aria-pressed:text-night aria-pressed:ring-sky motion-reduce:active:scale-100';
+
 /** A round studio button holding one icon. Give it an `aria-label`; `aria-pressed` lights it up. */
-export const roundButton =
-	'grid size-14 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-sky aria-pressed:text-night aria-pressed:ring-sky motion-reduce:active:scale-100';
+export const roundButton = `size-14 ${round}`;
 
 /** A smaller round button for the studio's top bar. `aria-pressed` lights it up, too. */
-export const smallButton =
-	'grid size-12 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-sky aria-pressed:text-night aria-pressed:ring-sky motion-reduce:active:scale-100';
+export const smallButton = `size-12 ${round}`;
 
 /** A pill with an icon and words, for the grown-ups' actions, such as making a video. */
 export const pillButton =
 	'inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-white/12 px-4 font-display font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-95 disabled:pointer-events-none disabled:opacity-30 motion-reduce:active:scale-100';
+
+/** The way on in the dark: a white pill, such as for trying again or reading on. */
+export const brightButton =
+	'inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night';
 
 /** The main action on a light page: an ink pill. */
 export const inkButton =
@@ -34,3 +39,6 @@ export const modal =
  * from the logo. A voice's button and its mouth's line have its colour.
  */
 export const voiceColours = ['#ffc54d', '#3fb8ff', '#ff6fb1', '#5fd8b0'];
+
+/** The colour of the voice at `at` of a page's voices. */
+export const voiceColour = (at: number) => voiceColours[at % voiceColours.length];

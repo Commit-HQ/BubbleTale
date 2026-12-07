@@ -81,7 +81,8 @@ export function problemOf(error: unknown): CameraProblem {
 	}
 }
 
-export function closeCamera(stream: MediaStream | undefined) {
+/** Lets a camera's or a microphone's stream go. */
+export function closeStream(stream: MediaStream | undefined) {
 	for (const track of stream?.getTracks() ?? []) track.stop();
 }
 

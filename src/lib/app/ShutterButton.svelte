@@ -1,31 +1,26 @@
 <script lang="ts">
-	import Icon from '#lib/components/Icon.svelte';
-
-	// The big red button. While a page is looked at, it takes the child to the camera for the next page instead,
-	// and shows a camera with a plus. After each picture the red shrinks and grows back, for as long as the shutter
-	// rests, so a child sees when it's ready again, and a second quick press is the same press.
+	// The big red button. After each picture the red shrinks and grows back, for as long as the shutter rests, so
+	// a child sees when it's ready again, and a second quick press is the same press.
 	let {
 		label,
-		live,
 		shots,
-		rest,
 		disabled = false,
 		onclick
 	}: {
 		label: string;
-		live: boolean;
 		/** How many pictures have been taken since the studio opened. */
 		shots: number;
-		/** How long the shutter rests after a picture, in milliseconds. */
-		rest: number;
 		disabled?: boolean;
 		onclick: () => void;
 	} = $props();
 
+	/** How long the shutter rests after a picture, in milliseconds: one press is one page, however small the finger. */
+	const rest = 800;
+
 	/** Whether the shutter is resting from a picture just taken. */
 	let resting = $state(false);
 	$effect(() => {
-		if (!shots || !rest) return;
+		if (!shots) return;
 		resting = true;
 		const timer = setTimeout(() => (resting = false), rest);
 		return () => clearTimeout(timer);
@@ -41,28 +36,16 @@
 >
 	<span class="absolute inset-0 rounded-full border-[6px] border-white shadow-lg shadow-black/30"
 	></span>
-	{#if live}
-		{#key shots}
-			<span
-				class="relative size-[4.6rem] rounded-full bg-coral shadow-[inset_0_-6px_10px_rgb(0_0_0/0.18)] transition group-hover:brightness-110 {resting
-					? 'rest'
-					: ''}"
-				style:animation-duration={resting ? `${rest}ms` : undefined}
-			>
-				<span class="absolute top-3 left-4 size-4 rounded-full bg-white/45"></span>
-			</span>
-		{/key}
-	{:else}
-		<span class="grid size-[4.6rem] place-items-center rounded-full bg-white text-night">
-			<Icon name="camera" class="size-9" />
-		</span>
+	{#key shots}
 		<span
-			class="absolute -top-1 -right-1 grid size-8 place-items-center rounded-full bg-coral text-white ring-4 ring-night"
-			aria-hidden="true"
+			class="relative size-[4.6rem] rounded-full bg-coral shadow-[inset_0_-6px_10px_rgb(0_0_0/0.18)] transition group-hover:brightness-110 {resting
+				? 'rest'
+				: ''}"
+			style:animation-duration={resting ? `${rest}ms` : undefined}
 		>
-			<Icon name="plus" class="size-5" />
+			<span class="absolute top-3 left-4 size-4 rounded-full bg-white/45"></span>
 		</span>
-	{/if}
+	{/key}
 </button>
 
 <style>

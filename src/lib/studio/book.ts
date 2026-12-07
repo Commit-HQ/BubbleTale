@@ -5,7 +5,8 @@
 // the book is moved so the page on the right fills the space, and the one on the left, the back of the page
 // before, is mostly off the screen.
 
-import type { Size } from './geometry.ts';
+import type { Rect, Size } from './geometry.ts';
+import { silentPage, toldPause } from './timeline.ts';
 
 export type Layout = 'spread' | 'single';
 
@@ -18,15 +19,12 @@ export function layoutFor(page: Size, landscape: boolean): Layout {
 	return page.height > page.width && landscape ? 'spread' : 'single';
 }
 
-/** How long a page stays after its voice ends, so the last word settles before the page turns, in milliseconds. */
-export const afterVoice = 800;
-
-/** How long a page without a voice stays, long enough to look at its picture, in milliseconds. */
-export const silentPage = 3000;
-
-/** How long the book waits before turning on from the pages in view: after their voices, or for a picture alone. */
+/**
+ * How long the book waits before turning on from the pages in view, in milliseconds, as the video does: a breath
+ * after their voices, so the last word settles, or long enough to look at a picture alone.
+ */
 export function waitAfter(voiced: boolean) {
-	return voiced ? afterVoice : silentPage;
+	return (voiced ? toldPause : silentPage) * 1000;
 }
 
 /**
@@ -98,8 +96,6 @@ export function talkingSize(story: Size): Size {
 	return { width: Math.round(story.width * scale), height: Math.round(story.height * scale) };
 }
 
-export type Box = Size & { x: number; y: number };
-
 /** How wide one page of the book is, in pixels, in `space`. */
 export function pageWidth(space: Size, aspect: number, layout: Layout) {
 	return Math.min(space.width / (layout === 'spread' ? 2 : 1), space.height / aspect);
@@ -112,7 +108,7 @@ export function pageWidth(space: Size, aspect: number, layout: Layout) {
  * the page on the right is in its middle; the page on the left runs off the screen. The numbers are LeafThrough's
  * (framingFor), and the version is pinned (package.json).
  */
-export function bookBox(space: Box, aspect: number, layout: Layout): Box {
+export function bookBox(space: Rect, aspect: number, layout: Layout): Rect {
 	if (layout === 'spread') return space;
 	const page = pageWidth(space, aspect, layout);
 	const spine = space.x + (space.width - page) / 2;

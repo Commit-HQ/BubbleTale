@@ -13,26 +13,28 @@
 		storyPage,
 		talkingSize,
 		waitAfter,
-		type Box,
 		type Layout,
 		type Sheet
 	} from '#lib/studio/book.ts';
+	import type { Rect } from '#lib/studio/geometry.ts';
 	import {
 		coverOf,
 		drawEndpaper,
 		drawFront,
+		drawPage,
 		frontOf,
 		renderBacks,
 		type BackWords,
 		type Front
 	} from '#lib/studio/cover.ts';
-	import { drawTalking, opening, type Mouth } from '#lib/studio/mouth.ts';
+	import { opening, type Mouth } from '#lib/studio/mouth.ts';
 	import { decodeVoice, soundContext, speak, wake, type Speaking } from '#lib/studio/sound.ts';
 	import { getImages, toldVoices, type Story, type Told } from '#lib/studio/stories.ts';
 	import { betweenVoices } from '#lib/studio/timeline.ts';
 	import type { LeafThrough, PageChangeDetail, PageSource } from 'leafthrough';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { CanvasTexture } from 'three';
+	import { brightButton } from './ui.ts';
 
 	// The story read as a book, in a dark room with a warm lamp. Its pages are paper that bends as it turns:
 	// LeafThrough, drawn with three.js, both loaded only now, so the studio never carries them. The book reads
@@ -67,7 +69,7 @@
 	let container = $state<HTMLDivElement>();
 	/** The space between the bars, which the page fills, and where the book's element goes for that (book.ts). */
 	let stage = $state<HTMLDivElement>();
-	let space = $state<Box>();
+	let space = $state<Rect>();
 	let layout = $state<Layout>('single');
 	const place = $derived(space && bookBox(space, story.height / story.width, layout));
 	let phase = $state<'loading' | 'ready' | 'failed'>('loading');
@@ -96,7 +98,7 @@
 	/** Where the book is on its way to `shift`, in pixels. */
 	let moved = $state(0);
 	let moving = 0;
-	/** Whether the book has been closed and is going, so nothing moves it any more. */
+	/** Whether the book has been closed and is going, so nothing moves it or reads into it any more. */
 	let gone = false;
 
 	/**
@@ -195,9 +197,8 @@
 
 	function paint(page: Talking, mouth: Mouth | undefined, open: number) {
 		const { canvas, context } = page;
-		const area = { x: 0, y: 0, width: canvas.width, height: canvas.height };
-		if (page.front) drawFront(context, area, page.front, page.picture, mouth, open);
-		else drawTalking(context, page.picture, area, mouth, open);
+		const area = { width: canvas.width, height: canvas.height };
+		drawPage(context, area, page.front, page.picture, mouth, open);
 		page.texture.needsUpdate = true;
 		redraw();
 	}
@@ -360,7 +361,6 @@
 	onMount(() => {
 		dialog.showModal();
 		wake();
-		let closed = false;
 		const landscape = matchMedia('(orientation: landscape)');
 		layout = layoutFor(story, landscape.matches);
 		sheets = sheetsFor(count, layout);
@@ -413,7 +413,7 @@
 					import('leafthrough'),
 					import('three')
 				]);
-				if (closed) return;
+				if (gone) return;
 				addresses = pictures.map((id) => {
 					const image = images.get(id);
 					return image ? URL.createObjectURL(image) : '';
@@ -461,7 +461,7 @@
 				const unprinted = document.createElement('canvas');
 				unprinted.width = unprinted.height = 1;
 				drawn = { ...drawn, endpaper, blank: unprinted, back: backCover };
-				if (closed || !container) return;
+				if (gone || !container) return;
 				magazine = new LeafThrough(container, {
 					pages: sheets.map(source),
 					pageAspect: story.height / story.width,
@@ -482,12 +482,11 @@
 				});
 			} catch (error) {
 				console.error(error);
-				if (!closed) phase = 'failed';
+				if (!gone) phase = 'failed';
 			}
 		})();
 
 		return () => {
-			closed = true;
 			gone = true;
 			landscape.removeEventListener('change', turn);
 			cancelAnimationFrame(moving);
@@ -535,11 +534,7 @@
 			{#if phase === 'failed'}
 				<div class="grid justify-items-center gap-3">
 					<Bear class="h-24 w-auto opacity-80" />
-					<button
-						type="button"
-						class="inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night"
-						onclick={() => dialog.close()}
-					>
+					<button type="button" class={brightButton} onclick={() => dialog.close()}>
 						{t.close}
 					</button>
 				</div>

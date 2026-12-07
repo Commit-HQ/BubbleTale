@@ -4,7 +4,7 @@
 // They're drawn here from shapes, not from pictures or a font's emoji, so they look the same on every device and
 // in the video.
 
-import type { Size } from './geometry.ts';
+import { clamp01, type Context, type Point, type Size } from './geometry.ts';
 
 export const stickerKinds = [
 	'sun',
@@ -104,12 +104,12 @@ export function moveSticker(
 ) {
 	const moving = stickers[at];
 	if (!moving) return [...stickers];
-	const on = (share: number) => Math.min(1, Math.max(0, share));
-	return [...stickers.filter((_, index) => index !== at), { ...moving, x: on(to.x), y: on(to.y) }];
+	return [
+		...stickers.filter((_, index) => index !== at),
+		{ ...moving, x: clamp01(to.x), y: clamp01(to.y) }
+	];
 }
 
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-type Point = { x: number; y: number };
 const tau = Math.PI * 2;
 
 /** A five-pointed star, its points rounded, `outer` to its points and `inner` to the corners between them. */
@@ -155,7 +155,7 @@ export function heartPath(path: CanvasPath, x: number, y: number, width: number)
 }
 
 /** A circle as a path of its own, so circles added one after another fill as one shape. */
-function circle(path: CanvasPath, x: number, y: number, radius: number) {
+export function circle(path: CanvasPath, x: number, y: number, radius: number) {
 	path.moveTo(x + radius, y);
 	path.arc(x, y, radius, 0, tau);
 }
