@@ -2,6 +2,17 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.4 (2026-12-07)
+
+A tidy-up of the studio's code, with less work done while nothing changes.
+
+- Dragging a sticker on the cover no longer makes a new picture of all the stickers for every move of the finger, so it follows the finger more smoothly on a tablet.
+- The page in the studio is drawn again only while a mouth talks, about thirty times a second, as the book's are, rather than on every frame of the screen whenever a voice plays.
+- Going back to a page just taken shows its picture at once, instead of waiting for it to be saved and read again.
+- A story opens a little sooner: its last page's picture is read together with the strip's thumbnails.
+- A page's voices are all made ready together when it plays, so the next character answers on time the first time the page is heard.
+- The book now takes its pauses between pages from the same place as the video, so the two can't drift apart.
+
 ## 0.4.3 (2026-12-06)
 
 Fixes found by a review of 0.4.0 to 0.4.2.
