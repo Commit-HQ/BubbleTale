@@ -101,6 +101,7 @@
 	);
 	/** Where the book is on its way to `shift`, in pixels. */
 	let moved = $state(0);
+	/** Counts the moves, so one that starts stops the one before. */
 	let moving = 0;
 	/** Whether the book has been closed and is going, so nothing moves it or reads into it any more. */
 	let gone = false;
@@ -111,17 +112,20 @@
 	 * book, which was off the screen, would come in cut off.
 	 */
 	function move(to: number) {
-		cancelAnimationFrame(moving);
+		const mine = ++moving;
 		const from = moved;
 		const start = performance.now();
 		const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
-		const step = (now: number) => {
-			const t = duration ? Math.min(1, (now - start) / duration) : 1;
+		const step = () => {
+			if (mine !== moving) return;
+			const t = duration ? Math.min(1, (performance.now() - start) / duration) : 1;
 			moved = from + (to - from) * (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 			void tick().then(() => dispatchEvent(new Event('resize')));
-			if (t < 1) moving = requestAnimationFrame(step);
+			if (t < 1) later();
 		};
-		moving = requestAnimationFrame(step);
+		// Between two frames: a resize clears the book's canvas, and LeafThrough draws it again in the next one.
+		const later = () => requestAnimationFrame(() => setTimeout(step));
+		later();
 	}
 
 	// A book that has just closed moves to the middle once its last page has landed; one that opens moves back at
@@ -438,7 +442,7 @@
 		return () => {
 			gone = true;
 			landscape.removeEventListener('change', turn);
-			cancelAnimationFrame(moving);
+			moving++;
 			sizes.disconnect();
 			hush();
 			magazine?.dispose();
