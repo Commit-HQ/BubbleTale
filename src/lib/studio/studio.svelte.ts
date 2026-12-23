@@ -175,6 +175,7 @@ export class Studio {
 
 	/** The shape of the stage: the story's, or what a new story's will be, from the camera. */
 	get shape(): Size | undefined {
+		if (this.story?.width) return { width: this.story.width, height: this.story.height };
 		return this.cameraSize && this.#sizeFor(this.cameraSize);
 	}
 
