@@ -30,11 +30,11 @@ it('shows a told page as long as its voice and a breath after, and a silent one 
 	]);
 	// Every page turns over to the next; the back cover, the last, doesn't.
 	expect(turns.map(({ turning }) => turning)).toEqual([turning, turning, turning, 0]);
-	expect(turns.map(({ kind, id, picture }) => [kind, id, picture])).toEqual([
-		['cover', 'a', 'pa'],
-		['page', 'b', 'pb'],
-		['page', 'c', 'pc'],
-		['back', 'back', '']
+	expect(turns.map(({ kind, picture }) => [kind, picture])).toEqual([
+		['cover', 'pa'],
+		['page', 'pb'],
+		['page', 'pc'],
+		['back', '']
 	]);
 });
 
@@ -71,7 +71,7 @@ it('lays a page’s voices one after another, with a moment between them', () =>
 });
 
 it('takes a page with a voice but no length for a silent one', () => {
-	expect(timeline([{ id: 'a', picture: 'pa', voices: [{ id: 'v', sound }] }])[0].frames).toBe(
+	expect(timeline([{ picture: 'pa', voices: [{ id: 'v', sound }] }])[0].frames).toBe(
 		silentPage * videoFps + turning
 	);
 	expect(timeline([])).toEqual([]);

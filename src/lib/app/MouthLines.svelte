@@ -9,14 +9,15 @@
 	let {
 		mouths,
 		area,
-		chosen = -1,
+		chosen,
 		hide,
 		landing
 	}: {
 		/** The page's voices' mouths, in order, as a finger is changing them. */
 		mouths: (Mouth | undefined)[];
 		area: Rect;
-		chosen?: number;
+		/** The chosen voice, or -1 when a new one is. */
+		chosen: number;
 		/** A voice whose line isn't shown, so its mouth is seen talking. */
 		hide?: number;
 		/** Where a character's button dragged over the picture would put its mouth. */
@@ -37,34 +38,11 @@
 		{@const b = toScreen(mouth.b, area)}
 		{@const thick = Math.min(strong ? 9 : 6, Math.max(3, Math.hypot(b.x - a.x, b.y - a.y) * 0.25))}
 		{@const colour = voiceColour(at)}
-		<g opacity={strong || chosen < 0 ? 1 : 0.7}>
-			<line
-				x1={a.x}
-				y1={a.y}
-				x2={b.x}
-				y2={b.y}
-				stroke="rgb(0 0 0 / 0.35)"
-				stroke-width={thick + 3}
-				stroke-linecap="round"
-			/>
-			<line
-				x1={a.x}
-				y1={a.y}
-				x2={b.x}
-				y2={b.y}
-				stroke={colour}
-				stroke-width={thick}
-				stroke-linecap="round"
-			/>
-			<line
-				x1={a.x}
-				y1={a.y}
-				x2={b.x}
-				y2={b.y}
-				stroke="#fff"
-				stroke-width={thick * 0.35}
-				stroke-linecap="round"
-			/>
+		{@const d = `M${a.x} ${a.y}L${b.x} ${b.y}`}
+		<g opacity={strong || chosen < 0 ? 1 : 0.7} stroke-linecap="round">
+			<path {d} stroke="rgb(0 0 0 / 0.35)" stroke-width={thick + 3} />
+			<path {d} stroke={colour} stroke-width={thick} />
+			<path {d} stroke="#fff" stroke-width={thick * 0.35} />
 			{#each [a, b] as end, index (index)}
 				<circle cx={end.x} cy={end.y} r="7" fill="#fff" stroke={colour} stroke-width="4" />
 			{/each}

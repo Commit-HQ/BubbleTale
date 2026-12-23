@@ -93,8 +93,6 @@ it('fits a shape in a space', () => {
 	const wide = fit({ width: 1000, height: 500 }, { width: 1280, height: 720 });
 	expect(wide.height).toBe(500);
 	expect(wide.width).toBeCloseTo((500 * 1280) / 720);
-	expect(wide.y).toBe(0);
-	expect(wide.x).toBeCloseTo((1000 - wide.width) / 2);
 	const tall = fit({ width: 300, height: 800 }, { width: 1280, height: 720 });
 	expect(tall.width).toBe(300);
 	expect(tall.height).toBeCloseTo((300 * 720) / 1280);

@@ -3,7 +3,8 @@
 
 import { longSide, type Shape } from './geometry.ts';
 
-export type Quality = 'small' | 'normal' | 'high';
+export const qualities = ['small', 'normal', 'high'] as const;
+export type Quality = (typeof qualities)[number];
 
 export type Settings = {
 	/** The shape of new stories: as the device is held, or always lying or standing. */
@@ -40,7 +41,6 @@ export const pictureQuality: Record<Quality, { long: number; jpeg: number }> = {
 const key = 'bubbletale:settings';
 
 const shapes: Shape[] = ['auto', 'landscape', 'portrait'];
-const qualities: Quality[] = ['small', 'normal', 'high'];
 
 /** The settings in what the device kept, with the default for anything missing or not understood. */
 export function readSettings(kept: string | null): Settings {
@@ -51,7 +51,7 @@ export function readSettings(kept: string | null): Settings {
 	} catch {
 		// Nothing to read is nothing set.
 	}
-	const one = <T>(options: T[], value: unknown, otherwise: T) =>
+	const one = <T>(options: readonly T[], value: unknown, otherwise: T) =>
 		options.includes(value as T) ? (value as T) : otherwise;
 	const flag = (value: unknown, otherwise: boolean) =>
 		typeof value === 'boolean' ? value : otherwise;
@@ -65,19 +65,24 @@ export function readSettings(kept: string | null): Settings {
 	};
 }
 
-export function loadSettings(): Settings {
+/** What the device remembers under `key`: null for nothing, or undefined where it can't say, as in a browser that
+ * keeps nothing, and while pages are prerendered. */
+export function recall(key: string) {
 	try {
-		return readSettings(localStorage.getItem(key));
+		return localStorage.getItem(key);
 	} catch {
-		// Where the device keeps nothing, and while pages are prerendered, the defaults hold.
-		return { ...defaults };
+		return undefined;
 	}
 }
 
-export function saveSettings(settings: Settings) {
+/** Has the device remember `value` under `key`. Where it keeps nothing, it's forgotten once the app is closed. */
+export function remember(key: string, value: string) {
 	try {
-		localStorage.setItem(key, JSON.stringify(settings));
+		localStorage.setItem(key, value);
 	} catch {
-		// They hold until the app is closed.
+		// What was chosen still holds until then.
 	}
 }
+
+export const loadSettings = () => readSettings(recall(key) ?? null);
+export const saveSettings = (settings: Settings) => remember(key, JSON.stringify(settings));

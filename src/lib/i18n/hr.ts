@@ -77,7 +77,6 @@ export const hr: Messages = {
 		copy: 'Nešto se na ovoj stranici pokvarilo. Obično pomogne vratiti se natrag.',
 		missingTitle: 'Ova je stranica pukla',
 		missingCopy: 'Kao balon od sapunice. Možda je adresa pogrešna ili je stranica premještena.',
-		home: 'Na početnu',
 		app: 'Na moje priče'
 	},
 	app: {
@@ -86,7 +85,6 @@ export const hr: Messages = {
 			new: 'Nova priča',
 			intro:
 				'Nacrtaj sliku, škljocni je, pa povuci kružić na usta i drži ga dok pričaš što se događa. Stranicu po stranicu nastane knjiga. Priče ostaju na ovom uređaju, pa one najdraže spremi kao video.',
-			pages,
 			open: (when: string, count: number, voiced: number) =>
 				`Priča od ${when}, ${pages(count)}${voiced ? `, ${told(voiced)}` : ''}`,
 			read: 'Čitaj priču',

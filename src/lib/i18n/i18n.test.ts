@@ -2,18 +2,19 @@ import { expect, it } from 'vitest';
 import { messages } from './index.ts';
 
 it('counts pages in each language’s plural', () => {
-	const hr = messages.hr.app.stories.pages;
+	const hr = (count: number) => messages.hr.app.stories.open('petka', count, 0);
 	expect([1, 2, 4, 5, 11, 21, 22, 25].map(hr)).toEqual([
-		'1 stranica',
-		'2 stranice',
-		'4 stranice',
-		'5 stranica',
-		'11 stranica',
-		'21 stranica',
-		'22 stranice',
-		'25 stranica'
+		'Priča od petka, 1 stranica',
+		'Priča od petka, 2 stranice',
+		'Priča od petka, 4 stranice',
+		'Priča od petka, 5 stranica',
+		'Priča od petka, 11 stranica',
+		'Priča od petka, 21 stranica',
+		'Priča od petka, 22 stranice',
+		'Priča od petka, 25 stranica'
 	]);
-	expect([1, 2].map(messages.en.app.stories.pages)).toEqual(['1 page', '2 pages']);
+	const en = (count: number) => messages.en.app.stories.open('Friday', count, 0);
+	expect([1, 2].map(en)).toEqual(['Story from Friday, 1 page', 'Story from Friday, 2 pages']);
 });
 
 it('says how many pages are told, in each language’s plural', () => {

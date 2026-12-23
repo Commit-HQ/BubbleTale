@@ -14,7 +14,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatDate, messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
-	import type { Mouth, Point } from '#lib/studio/mouth.ts';
+	import type { Point } from '#lib/studio/mouth.ts';
 	import { wake } from '#lib/studio/sound.ts';
 	import { isTold, type Story } from '#lib/studio/stories.ts';
 	import { Studio } from '#lib/studio/studio.svelte.ts';
@@ -43,24 +43,24 @@
 	let asking = $state(false);
 	/** Whether the open page is about to be deleted, and whether that asks the sum first. */
 	let removing = $state(false);
-	/** Whether the open page's chosen voice is about to be deleted. */
-	let removingVoice = $state(false);
-	/** A character's button being carried to a mouth, and where its mouth would go if it were let go now. */
+	/** The voice of the open page that's about to be deleted, by its ID. */
+	let removingVoice = $state<string>();
+	/** A character's button being carried to a mouth, and the stage, which knows where the mouth would go. */
 	let carrying = $state<{ at: number; where: Point }>();
-	let landing = $state<Mouth>();
+	let stage = $state<Stage>();
 	/** A few words under the picture for a moment, after a tap that does nothing. */
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Whether the open page is watched alone, filling the screen. */
 	let watching = $state(false);
+	/** Whether the story in the address has been read, if it names one: until then, the camera may not be needed. */
+	let opened = $state(false);
 
 	const live = $derived(studio.view === 'camera');
 	const told = $derived(studio.pages.filter(({ page }) => isTold(page)).length);
 	/** Whether the open page has something told on it. */
 	const pageTold = $derived(Boolean(studio.page && isTold(studio.page)));
 	const voices = $derived(studio.page?.voices ?? []);
-	/** The chosen character, unless a new one is. */
-	const chosen = $derived(studio.voiceAt < voices.length ? studio.voiceAt : -1);
 	const hint = $derived.by(() => {
 		const hints = t.studio.hints;
 		if (live) {
@@ -88,7 +88,8 @@
 
 	/** A character's button let go over the picture: its mouth goes where the stage showed. */
 	function place(at: number) {
-		if (landing && !studio.placeMouth(at, landing, t.studio)) say(t.studio.notices.full);
+		const mouth = stage?.landingMouth();
+		if (mouth && !studio.placeMouth(at, mouth, t.studio)) say(t.studio.notices.full);
 	}
 
 	function talk(at: number) {
@@ -117,7 +118,7 @@
 	function removeOne(at: number) {
 		studio.stopHearing();
 		studio.voiceAt = at;
-		removingVoice = true;
+		removingVoice = voices[at].id;
 	}
 
 	/** The page alone, filling the screen, its characters talking; or back to making it. */
@@ -138,12 +139,6 @@
 		if (!studio.pages[to]) return;
 		await studio.select(to);
 		if (pageTold) void studio.hear();
-	}
-
-	/** The camera, for a new page after the open one. */
-	function newPage() {
-		watching = false;
-		studio.newPage();
 	}
 
 	/** The book, which reads itself: the page's voices playing in the studio stop first, or they'd talk over it. */
@@ -197,7 +192,7 @@
 	// The camera is on only while it takes a page, which also leaves the microphone free on phones that can't
 	// keep both going.
 	$effect(() => {
-		const camera = live;
+		const camera = live && opened;
 		untrack(() => (camera ? void studio.startCamera() : studio.stopCamera()));
 	});
 
@@ -205,6 +200,7 @@
 		studio.onStarted = (id) =>
 			void goto(appPath(data.locale, { id }), { replace: true, shallow: true });
 		void studio.open(page.url.searchParams.get('id')).then((story) => {
+			opened = true;
 			if (story?.pages.length && page.url.searchParams.has('read')) reading = story;
 		});
 
@@ -221,7 +217,7 @@
 		const visibility = () => {
 			if (document.visibilityState === 'visible') {
 				void awake();
-				if (studio.view === 'camera') void studio.startCamera();
+				if (live && opened) void studio.startCamera();
 			} else studio.stopCamera();
 		};
 		void awake();
@@ -242,10 +238,10 @@
 	<meta name="theme-color" content="#14132c" />
 </svelte:head>
 
-{#if watching && studio.page && !live}
+{#if watching}
 	<!-- The page alone, as the book will show it: no lines, handles, or buttons over it. A dot for each character
 	lights up while it talks; a tap on the picture hears the page again. -->
-	<div class="watch fixed inset-0 grid studio grid-rows-[minmax(0,1fr)_auto] bg-black text-white">
+	<div class="fixed inset-0 grid studio grid-rows-[minmax(0,1fr)_auto] bg-black text-white">
 		<div class="relative min-h-0 p-2" role="presentation" onclick={() => studio.toggleHearing()}>
 			<Stage {studio} t={t.studio} clean />
 		</div>
@@ -324,7 +320,7 @@
 						class={pillButton}
 						aria-label={t.studio.newPage}
 						disabled={studio.recording}
-						onclick={newPage}
+						onclick={() => studio.newPage()}
 					>
 						<span class="relative">
 							<Icon name="camera" class="size-5" />
@@ -362,10 +358,10 @@
 			class="view relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 p-3 pb-1"
 		>
 			<Stage
+				bind:this={stage}
 				{studio}
 				t={t.studio}
 				{carrying}
-				bind:landing
 				onnotice={() => say(t.studio.notices.picture)}
 			/>
 			<div class="flex min-h-12 flex-wrap items-center justify-center gap-2">
@@ -439,7 +435,7 @@
 				t={t.studio}
 				movable={!studio.recording}
 				onselect={(index) => studio.select(index)}
-				onnew={newPage}
+				onnew={() => studio.newPage()}
 				onmove={(from, to) => studio.move(from, to)}
 				onmoved={() => studio.moved()}
 			/>
@@ -468,7 +464,7 @@
 			{:else if studio.page}
 				<Conversation
 					{voices}
-					{chosen}
+					chosen={studio.voiceAt}
 					speaking={studio.speakingAt}
 					playing={studio.speaking}
 					recording={studio.recording}
@@ -521,13 +517,14 @@
 {/if}
 
 {#if removingVoice}
+	{@const id = removingVoice}
 	<ConfirmDialog
 		title={t.studio.removeVoiceTitle}
 		copy={t.studio.removeVoiceCopy}
 		confirm={t.studio.removeVoiceConfirm}
 		cancel={t.studio.keepVoice}
-		onconfirm={() => studio.removeVoice()}
-		onclose={() => (removingVoice = false)}
+		onconfirm={() => studio.removeVoice(id)}
+		onclose={() => (removingVoice = undefined)}
 	/>
 {/if}
 
@@ -552,10 +549,9 @@
 {/if}
 
 <style>
-	/* A dark room with a soft glow from above, so the pictures are the brightest thing on screen. The screen's
-	   rounded corners and notches stay clear (viewport-fit=cover in app.html). Held upright, the conversation is
-	   under the page, scrolling if a page has more characters than fit; lying down, it's down the side. While the
-	   camera shows, the big red button takes its place, in a narrower column. */
+	/* A dark room with a soft glow from above, so the pictures are the brightest thing on screen. Held upright, the
+	   conversation is under the page, scrolling if a page has more characters than fit; lying down, it's down the
+	   side. While the camera shows, the big red button takes its place, in a narrower column. */
 	.studio-room {
 		background:
 			radial-gradient(50rem 30rem at 50% -10%, rgb(107 92 255 / 0.28), transparent 70%),
@@ -564,8 +560,6 @@
 		grid-template-areas: 'top' 'view' 'talk' 'strip';
 		grid-template-rows: auto minmax(0, 1fr) auto auto;
 		grid-template-columns: minmax(0, 1fr);
-		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-			env(safe-area-inset-left);
 	}
 	@media (orientation: portrait) {
 		.talk {
@@ -584,10 +578,6 @@
 		.talk {
 			padding-left: 0;
 		}
-	}
-	.watch {
-		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-			env(safe-area-inset-left);
 	}
 	.top {
 		grid-area: top;

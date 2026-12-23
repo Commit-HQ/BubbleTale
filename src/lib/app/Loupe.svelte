@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Rect } from '#lib/studio/geometry.ts';
-	import { drawTalking, toScreen, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import { toScreen, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import { everyFrame } from './loop.ts';
 
 	// A magnifying glass over a finger on the stage, so what's under the finger shows: the picture close up, drawn
 	// from the picture itself so it's sharp, with the mouth being placed or moved. Above the finger, or beside it
@@ -9,19 +10,19 @@
 		picture,
 		area,
 		at,
-		lines = [],
-		size = 116,
-		power = 2.6
+		lines
 	}: {
 		picture: CanvasImageSource;
 		/** Where the picture is on the stage. */
 		area: Rect;
 		/** The point the glass looks at, on the stage. */
 		at: Point;
-		lines?: { mouth: Mouth; colour: string }[];
-		size?: number;
-		power?: number;
+		lines: { mouth: Mouth; colour: string }[];
 	} = $props();
+
+	/** How wide the glass is, in pixels, and how much larger it shows the picture. */
+	const size = 116;
+	const power = 2.6;
 
 	let canvas = $state<HTMLCanvasElement>();
 	let anchor = $state<HTMLSpanElement>();
@@ -51,7 +52,7 @@
 		const pixels = Math.round(size * ratio);
 		if (canvas.width !== pixels) canvas.width = canvas.height = pixels;
 		const context = canvas.getContext('2d')!;
-		context.fillStyle = '#23224a';
+		context.fillStyle = '#24224a';
 		context.fillRect(0, 0, pixels, pixels);
 		const scale = power * ratio;
 		const box = {
@@ -60,7 +61,7 @@
 			width: area.width * scale,
 			height: area.height * scale
 		};
-		drawTalking(context, picture, box, undefined, 0);
+		context.drawImage(picture, box.x, box.y, box.width, box.height);
 		context.lineCap = 'round';
 		for (const { mouth, colour } of lines) {
 			context.strokeStyle = colour;
@@ -84,13 +85,7 @@
 	}
 
 	// Drawn every frame while it shows, since the finger, and the page under it, move.
-	$effect(() => {
-		let frame = requestAnimationFrame(function loop() {
-			draw();
-			frame = requestAnimationFrame(loop);
-		});
-		return () => cancelAnimationFrame(frame);
-	});
+	$effect(() => everyFrame(draw));
 </script>
 
 <span bind:this={anchor} class="pointer-events-none absolute top-0 left-0 size-0" aria-hidden="true"

@@ -1,10 +1,9 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
-	import type { Messages } from '#lib/i18n/index.ts';
-	import type { Point } from '#lib/studio/mouth.ts';
 	import type { Voice } from '#lib/studio/stories.ts';
+	import type { ComponentProps } from 'svelte';
 	import Characters from './Characters.svelte';
-	import { pillButton, voiceColour } from './ui.ts';
+	import { pillButton, voiceColour, voiceName } from './ui.ts';
 
 	// Beside the open page, who says what on it: one row for each character, in the order they talk, and one for
 	// someone new while there's room. A row is the character's button, which places its mouth, talks, and plays
@@ -12,50 +11,32 @@
 	// it. The row heard lights up while the page plays. Under them, the whole page is heard, or watched with
 	// nothing over it.
 	let {
-		voices,
-		chosen,
 		speaking,
-		playing,
 		recording,
-		room,
+		t,
+		playing,
 		told,
 		hint,
-		loudness,
-		t,
-		oncarry,
-		ondrop,
-		ontalk,
-		onstop,
-		ontap,
 		onhear,
 		onremove,
 		onhearall,
-		onwatch
-	}: {
-		voices: Voice[];
-		chosen: number;
-		/** The voice heard now, if any, and whether the page's voices play. */
-		speaking: number | undefined;
+		onwatch,
+		...characters
+	}: Omit<ComponentProps<typeof Characters>, 'row'> & {
+		/** Whether the page's voices play. */
 		playing: boolean;
-		recording: boolean;
-		room: boolean;
 		/** Whether anything on the page was told. */
 		told: boolean;
 		hint: string;
-		loudness: () => number;
-		t: Messages['app']['studio'];
-		oncarry: (at: number, where: Point | undefined) => void;
-		ondrop: (at: number) => void;
-		ontalk: (at: number) => void;
-		onstop: () => void;
-		ontap: (at: number) => void;
 		onhear: (at: number) => void;
 		onremove: (at: number) => void;
 		onhearall: () => void;
 		onwatch: () => void;
 	} = $props();
 
-	const nameOf = (voice: Voice, at: number) => (voice.mouth ? t.character(at + 1) : t.narrator);
+	/** A row's buttons, to hear its voice and to delete it. */
+	const rowButton =
+		'grid size-11 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30';
 </script>
 
 {#snippet line({ at, voice }: { at: number; voice: Voice | undefined })}
@@ -69,7 +50,7 @@
 			<span class="font-display font-semibold">{t.someoneNew}</span>
 			<span class="text-sm leading-tight text-white/60">{t.someoneNewHint}</span>
 		{:else}
-			<span class="truncate font-display font-semibold">{nameOf(voice, at)}</span>
+			<span class="truncate font-display font-semibold">{voiceName(voice, at, t)}</span>
 			{#if voice.sound && voice.seconds}
 				<span class="flex items-center gap-2">
 					<!-- As long as it talked, up to twenty seconds' worth. -->
@@ -90,8 +71,8 @@
 		<div class="flex shrink-0 gap-1">
 			<button
 				type="button"
-				class="grid size-11 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30"
-				aria-label={heard ? t.stopHearing : t.hearVoice(nameOf(voice, at))}
+				class={rowButton}
+				aria-label={heard ? t.stopHearing : t.hearVoice(voiceName(voice, at, t))}
 				disabled={!voice.sound || recording}
 				onclick={() => onhear(at)}
 			>
@@ -99,8 +80,8 @@
 			</button>
 			<button
 				type="button"
-				class="grid size-11 place-items-center rounded-full bg-white/10 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30"
-				aria-label={t.removeVoice(nameOf(voice, at))}
+				class={rowButton}
+				aria-label={t.removeVoice(voiceName(voice, at, t))}
 				disabled={recording}
 				onclick={() => onremove(at)}
 			>
@@ -121,21 +102,7 @@
 		{/if}
 	</div>
 	<div class="min-h-0 overflow-y-auto overscroll-contain pr-1">
-		<Characters
-			{voices}
-			{chosen}
-			{speaking}
-			{recording}
-			{room}
-			{loudness}
-			{t}
-			row={line}
-			{oncarry}
-			{ondrop}
-			{ontalk}
-			{onstop}
-			{ontap}
-		/>
+		<Characters {...characters} {speaking} {recording} {t} row={line} />
 	</div>
 	<div class="flex flex-wrap items-center gap-2">
 		<button

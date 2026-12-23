@@ -1,19 +1,19 @@
 // Making a story into a video file to save or share: every page for as long as it was told (timeline.ts), its
 // voice starting with its picture, and a mouth that talks along, each page turning over to the next (frames.ts),
-// from the front cover to the back cover (cover.ts), which are drawn here, on the page, where the fonts are. A worker encodes it faster than it plays
-// (video.worker.ts). A browser that can't encode video there, such as Safari before 16.4, or can't encode the
-// voices, records the story as it plays on a canvas instead, with MediaRecorder, which takes as long as the
-// story. Browser-only.
+// from the front cover to the back cover (cover.ts), which are drawn here, on the page, where the fonts are. A
+// worker encodes it faster than it plays (video.worker.ts). A browser that can't encode video there, such as
+// Safari before 16.4, or can't encode the voices, records the story as it plays on a canvas instead, with
+// MediaRecorder, which takes as long as the story. Browser-only.
 
 import { closeStream } from './camera.ts';
-import { coverOf, frontOf, makeCanvas, renderBacks, type BackWords } from './cover.ts';
-import { drawShown, drawTurnAt, drawTurnEnds, readShown, type Covers } from './frames.ts';
+import { coverOf, frontOf, renderBack, type BackWords } from './cover.ts';
+import { filming, type Covers } from './frames.ts';
 import { envelope, loudnessAt, opening } from './mouth.ts';
 import type { Quality } from './settings.ts';
 import { decodeVoice, soundContext } from './sound.ts';
-import { getImage, toldVoices, type Story, type Told } from './stories.ts';
+import { toldVoices, type Story, type Told } from './stories.ts';
 import { lengthOf, timeline, videoFps, type Turn } from './timeline.ts';
-import { layVoices, voiceRate, voiceSamples } from './voice.ts';
+import { layVoices, recordable, voiceRate, voiceSamples } from './voice.ts';
 import type { VideoJob, VideoPage, VideoReply } from './video.worker.ts';
 
 export type Video = { blob: Blob; extension: 'mp4' | 'webm' };
@@ -44,11 +44,7 @@ type Prepared = VideoPage & { sounds: Blob[]; samples: (Float32Array | undefined
 
 export async function makeVideo(story: Story, making: Making): Promise<Video> {
 	const size = { width: story.width, height: story.height };
-	// The back cover as a closed book shows it, its spine on the right.
-	const [pages, [back]] = await Promise.all([
-		prepare(story),
-		renderBacks(story, making.back, size, ['right'])
-	]);
+	const [pages, back] = await Promise.all([prepare(story), renderBack(story, making.back, size)]);
 	const covers = { front: frontOf(size, coverOf(story)), back };
 	making.signal.throwIfAborted();
 	const encoded = await encode(story, pages, covers, making);
@@ -57,26 +53,23 @@ export async function makeVideo(story: Story, making: Making): Promise<Video> {
 
 /** The story's pages in the video's order, each told voice decoded, and its mouth's loudness frame by frame. */
 async function prepare(story: Story): Promise<Prepared[]> {
-	const turns = timeline(story.pages, videoFps);
 	return Promise.all(
-		turns.map(async (turn, index) => {
+		timeline(story.pages).map(async (turn, index) => {
+			// The back cover, the last, has no page.
 			const page = story.pages[index];
-			if (turn.kind === 'back' || !page) return { ...turn, sounds: [], samples: [] };
-			const told = toldVoices(page);
+			const told = page ? toldVoices(page) : [];
 			const sounds = told.map(({ sound }) => sound);
 			// A voice that can't be read is left out, rather than the video not being made.
 			const samples = await Promise.all(
 				sounds.map((sound) => voiceSamples(sound).catch(() => undefined))
 			);
-			// Copies: the story may be the studio's state, which can't be posted to a worker.
-			const mouths = told.map(({ mouth }) => mouth && { a: { ...mouth.a }, b: { ...mouth.b } });
-			if (!mouths.some(Boolean)) return { ...turn, sounds, samples };
-			return { ...turn, mouths, ...talking(turn, told, samples), sounds, samples };
+			const talk = told.some(({ mouth }) => mouth) ? talking(turn, told, samples) : undefined;
+			return { ...turn, talk, sounds, samples };
 		})
 	);
 }
 
-/** For each of a page's frames, which of its told voices is heard, or -1, and how far that one's mouth is open. */
+/** The mouths of a page's told voices, and, for each of its frames, whose is heard, or -1, and how far it's open. */
 function talking(turn: Turn, told: Told[], samples: (Float32Array | undefined)[]) {
 	const who = new Int8Array(turn.frames).fill(-1);
 	const open = new Float32Array(turn.frames);
@@ -91,7 +84,7 @@ function talking(turn: Turn, told: Told[], samples: (Float32Array | undefined)[]
 			open[frame] = opening(loudnessAt(levels, (frame - first) / videoFps, videoFps));
 		}
 	});
-	return { who, open };
+	return { mouths: told.map(({ mouth }) => mouth), who, open };
 }
 
 const videoOf = (blob: Blob): Video => ({
@@ -119,8 +112,10 @@ async function encode(
 				heard ? [{ samples: heard, at: start + voices[index] }] : []
 			)
 		),
-		lengthOf(pages, videoFps)
+		lengthOf(pages)
 	);
+	// Each page's own aren't needed again, and would be held as long as the video is being made.
+	for (const page of pages) page.samples = [];
 	return new Promise<Video | undefined>((resolve, reject) => {
 		const worker = new Worker(new URL('./video.worker.ts', import.meta.url), { type: 'module' });
 		const end = () => {
@@ -148,29 +143,14 @@ async function encode(
 			pages: pages.map(({ sounds: _, samples: __, ...page }) => page),
 			width: story.width,
 			height: story.height,
-			fps: videoFps,
 			quality,
 			voice: samples && { samples, rate: voiceRate },
 			front,
 			back
 		};
-		const levels = job.pages.flatMap(({ who, open }) =>
-			who && open ? [who.buffer, open.buffer] : []
-		);
 		const pictures = stickers ? [board, stickers, back] : [board, back];
-		worker.postMessage(
-			job,
-			samples ? [samples.buffer, ...levels, ...pictures] : [...levels, ...pictures]
-		);
+		worker.postMessage(job, samples ? [samples.buffer, ...pictures] : pictures);
 	});
-}
-
-/** The first kind of video this browser's MediaRecorder writes, MP4 if it can. */
-function recordedType() {
-	if (typeof MediaRecorder !== 'function') return undefined;
-	return ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(
-		(type) => MediaRecorder.isTypeSupported(type)
-	);
 }
 
 /** Plays the story on the page's canvas once, recording it, in real time. */
@@ -180,7 +160,13 @@ async function record(
 	covers: Covers,
 	{ progress, canvas, signal, quality }: Making
 ): Promise<Video> {
-	const type = recordedType();
+	// MP4 if the browser's recorder writes it.
+	const type = recordable([
+		'video/mp4;codecs=avc1',
+		'video/mp4',
+		'video/webm;codecs=vp9',
+		'video/webm'
+	]);
 	if (!type || typeof canvas.captureStream !== 'function') throw new VideoUnsupported();
 	canvas.width = story.width;
 	canvas.height = story.height;
@@ -210,38 +196,13 @@ async function record(
 	const chunks: Blob[] = [];
 	recorder.ondataavailable = ({ data }) => data.size && chunks.push(data);
 	const stopped = new Promise((resolve) => (recorder.onstop = resolve));
-	// The page that turns away, as it was last shown, and the next page, as it first shows.
-	const leaving = makeCanvas(size);
-	const coming = makeCanvas(size);
-	let picture = await readShown(pages[0]);
-	let upcoming = readShown(pages[1]);
-	drawShown(context, size, covers, pages[0], picture, 0);
+	const draw = filming(context, size, covers, pages);
+	await draw(0, 0);
 	recorder.start();
 	const start = performance.now();
 	try {
-		for (let index = 0; index < pages.length; index++) {
-			const page = pages[index];
-			const after = pages[index + 1];
-			const still = page.frames - (after ? page.turning : 0);
-			let following: ImageBitmap | null | undefined;
-			const draw = async (frame: number) => {
-				if (frame < still || !after) return drawShown(context, size, covers, page, picture, frame);
-				if (following === undefined) {
-					following = await upcoming;
-					drawTurnEnds(
-						leaving.getContext('2d')!,
-						coming.getContext('2d')!,
-						size,
-						covers,
-						page,
-						picture,
-						after,
-						following
-					);
-				}
-				drawTurnAt(context, size, covers, page, after, leaving, coming, frame - still);
-			};
-			await draw(0);
+		for (const [index, page] of pages.entries()) {
+			await draw(index, 0);
 			hush();
 			if (sound && heard) {
 				voices[index].forEach((voice, at) => {
@@ -261,12 +222,8 @@ async function record(
 			while (performance.now() < until) {
 				signal.throwIfAborted();
 				await new Promise((resolve) => requestAnimationFrame(resolve));
-				await draw(Math.floor(((performance.now() - shown) / 1000) * videoFps));
+				await draw(index, Math.floor(((performance.now() - shown) / 1000) * videoFps));
 			}
-			if (following === undefined) following = await upcoming;
-			picture?.close();
-			picture = following;
-			upcoming = readShown(pages[index + 2]);
 			if (page.kind !== 'back') progress(index + 1);
 		}
 	} finally {

@@ -17,6 +17,7 @@
 	} from '#lib/studio/mouth.ts';
 	import { drawStickers, stickerAt } from '#lib/studio/stickers.ts';
 	import type { Studio } from '#lib/studio/studio.svelte.ts';
+	import { whileTalking } from './loop.ts';
 	import Loupe from './Loupe.svelte';
 	import MouthLines from './MouthLines.svelte';
 	import { brightButton, voiceColour } from './ui.ts';
@@ -35,7 +36,6 @@
 		studio,
 		t,
 		carrying,
-		landing = $bindable(),
 		onnotice,
 		clean = false
 	}: {
@@ -43,8 +43,6 @@
 		t: Messages['app']['studio'];
 		/** A character's button being carried from below: whose, and where it is in the window. */
 		carrying?: { at: number; where: Point };
-		/** Where the button carried would put its mouth if it were let go now. */
-		landing?: Mouth;
 		/** A tap on the picture away from every mouth, which a few words under it can explain. */
 		onnotice?: () => void;
 		/** The page alone, as it will look in the book: no lines, handles, or arrows over it. */
@@ -84,13 +82,7 @@
 	const problem = $derived(studio.problem ? t.problems[studio.problem] : undefined);
 	const live = $derived(studio.view === 'camera');
 	/** Where the picture is on the stage: all of it, or the front cover's picture on its board. */
-	const area = $derived(
-		box
-			? studio.onCover
-				? pictureBox({ width: box.width, height: box.height })
-				: { x: 0, y: 0, width: box.width, height: box.height }
-			: undefined
-	);
+	const area = $derived(box && (studio.onCover ? pictureBox(box) : { x: 0, y: 0, ...box }));
 	const voices = $derived(studio.page?.voices ?? []);
 	/** Whether the page's mouths can be moved, which they can whenever a page shows and isn't being decorated. */
 	const editing = $derived(!live && !decorating && !clean && Boolean(studio.page));
@@ -119,16 +111,16 @@
 		return { x: carrying.where.x - left, y: carrying.where.y - top - lift };
 	});
 
-	// Over the picture, a carried button's mouth goes where it is, as wide and turned as the character's was.
-	$effect(() => {
-		const old = carrying && voices[carrying.at]?.mouth;
-		landing =
-			carrying && drop && area && onPicture(drop, area)
-				? old
-					? moveMouth(old, drop, area)
-					: mouthAt(drop, newWidth(area), area)
-				: undefined;
+	/** The mouth a carried button would leave if it were let go now: where it is, over the picture, as wide and turned
+	 * as the character's was. */
+	const landing = $derived.by(() => {
+		if (!carrying || !drop || !area || !onPicture(drop, area)) return undefined;
+		const old = voices[carrying.at]?.mouth;
+		return old ? moveMouth(old, drop, area) : mouthAt(drop, newWidth(area), area);
 	});
+	/** That mouth, for the page to keep once the button is let go. */
+	export const landingMouth = () => landing;
+
 	/** A stage as small as a phone lying down gives it, where the arrows are smaller, to leave the page in view. */
 	const small = $derived(box ? Math.min(box.width, box.height) < 300 : false);
 	const moveButton = $derived(
@@ -142,8 +134,8 @@
 		if (studio.stream) void video.play().catch(() => {});
 	});
 
-	/** Draws the open page, its mouth as open as the voice is loud. */
-	function draw() {
+	/** Draws the open page, the mouth that talks open `open`. */
+	function draw(open: number) {
 		const picture = studio.picture;
 		if (!canvas || !box || !picture) return;
 		const ratio = Math.min(2, devicePixelRatio || 1);
@@ -154,41 +146,19 @@
 		const context = canvas.getContext('2d')!;
 		const area = { width, height };
 		const cover = studio.onCover ? studio.cover : undefined;
-		// While a sticker is dragged, the stickers are drawn straight on: a layer kept for them would last only
-		// until the next move.
-		const dragging = Boolean(cover && holding?.moved);
-		const front = cover && frontOf(area, dragging ? { ...cover, stickers: [] } : cover);
-		drawPage(context, area, front, picture, studio.activeMouth, studio.mouthOpen());
-		if (cover && dragging) drawStickers(context, area, cover.stickers);
+		// A sticker that's dragged is the last, over the others, and is drawn straight on: kept with them on their
+		// layer, it would have the layer drawn again for each move.
+		const dragged = holding?.moved ? cover?.stickers.slice(-1) : undefined;
+		const rest = cover && dragged ? { ...cover, stickers: cover.stickers.slice(0, -1) } : cover;
+		drawPage(context, area, rest && frontOf(area, rest), picture, studio.activeMouth, open);
+		if (dragged) drawStickers(context, area, dragged);
 	}
 
-	// Drawn again whenever what's on it changes, and again and again while a mouth talks.
+	// Drawn again whenever what `draw` reads changes, and again and again while a mouth talks, which closes with the
+	// last drawing, once the voice is over.
 	$effect(() => {
-		void [
-			studio.picture,
-			studio.page?.voices,
-			studio.voiceAt,
-			studio.speakingAt,
-			box,
-			studio.view,
-			studio.onCover,
-			studio.cover
-		];
-		draw();
-		if (!studio.activeMouth) return;
-		// About thirty times a second, as the book's mouths move: enough for a mouth, less than a fast screen asks.
-		let last = 0;
-		let frame = requestAnimationFrame(function loop(now) {
-			frame = requestAnimationFrame(loop);
-			if (now - last < 33) return;
-			last = now;
-			draw();
-		});
-		return () => {
-			cancelAnimationFrame(frame);
-			// The mouth closes once the voice is over.
-			requestAnimationFrame(draw);
-		};
+		draw(studio.mouthOpen());
+		if (studio.activeMouth) return whileTalking(() => studio.mouthOpen(), draw);
 	});
 
 	function point(event: PointerEvent, on: Element = canvas!): Point {
@@ -196,21 +166,12 @@
 		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 	}
 
-	function down(event: PointerEvent) {
-		if (decorating) hold(event);
-	}
-
-	function move(event: PointerEvent) {
-		if (holding?.pointer === event.pointerId) drag(event);
-	}
-
-	/** Takes hold of the sticker under the finger, if there is one. */
+	/** Takes hold of the sticker under the finger, if there is one, while the cover is decorated. */
 	function hold(event: PointerEvent) {
 		const stickers = studio.cover?.stickers;
-		if (holding || !stickers || !box) return;
+		if (!decorating || holding || !stickers || !box) return;
 		const at = point(event);
-		const size = { width: box.width, height: box.height };
-		const found = stickerAt(stickers, size, at);
+		const found = stickerAt(stickers, box, at);
 		if (found < 0) return;
 		canvas!.setPointerCapture(event.pointerId);
 		const { x, y } = stickers[found];
@@ -220,7 +181,7 @@
 
 	/** Moves the sticker held once the finger has moved a little, so a tap stays a tap. */
 	function drag(event: PointerEvent) {
-		if (!holding || !box) return;
+		if (holding?.pointer !== event.pointerId || !box) return;
 		const at = point(event);
 		if (!holding.moved && Math.hypot(at.x - holding.from.x, at.y - holding.from.y) < 6) return;
 		holding.moved = true;
@@ -231,16 +192,12 @@
 	}
 
 	/** Lets go of the sticker held: one that was dragged stays where it is, one that was tapped comes off. */
-	function release(event: PointerEvent, cancelled = false) {
+	function release(event: PointerEvent) {
 		if (holding?.pointer !== event.pointerId) return;
 		const { at, moved } = holding;
 		holding = undefined;
 		if (moved) studio.dropSticker();
-		else if (!cancelled) studio.removeSticker(at, t);
-	}
-
-	function up(event: PointerEvent) {
-		if (holding) release(event);
+		else if (event.type !== 'pointercancel') studio.removeSticker(at, t);
 	}
 
 	/** Takes hold of the end or the middle of the mouth under the finger, or says what to do away from them. */
@@ -267,12 +224,12 @@
 	}
 
 	/** Keeps a mouth where it was moved to; a tap on one plays its character instead. */
-	function letGo(event: PointerEvent, cancelled = false) {
+	function letGo(event: PointerEvent) {
 		if (grip?.pointer !== event.pointerId) return;
 		const { at, moved, id } = grip;
 		const mouth = changed?.mouth;
 		grip = undefined;
-		if (cancelled || voices[at]?.id !== id) return;
+		if (event.type === 'pointercancel' || voices[at]?.id !== id) return;
 		if (moved && mouth) studio.placeMouth(at, mouth, t);
 		else studio.chooseVoice(at);
 	}
@@ -311,10 +268,10 @@
 			bind:this={canvas}
 			class="absolute inset-0 size-full {live ? 'invisible' : ''} {decorating ? 'touch-none' : ''}"
 			aria-hidden="true"
-			onpointerdown={down}
-			onpointermove={move}
-			onpointerup={up}
-			onpointercancel={(event) => release(event, true)}
+			onpointerdown={hold}
+			onpointermove={drag}
+			onpointerup={release}
+			onpointercancel={release}
 		></canvas>
 
 		{#if editing && area}
@@ -324,14 +281,14 @@
 				role="presentation"
 				onpointerdown={grab}
 				onpointermove={slide}
-				onpointerup={(event) => letGo(event)}
-				onpointercancel={(event) => letGo(event, true)}
+				onpointerup={letGo}
+				onpointercancel={letGo}
 			>
 				<MouthLines
 					{mouths}
 					{area}
-					chosen={changed?.at ?? (studio.voiceAt < voices.length ? studio.voiceAt : -1)}
-					hide={studio.speakingAt ?? (studio.recording ? studio.voiceAt : undefined)}
+					chosen={changed?.at ?? (studio.voice ? studio.voiceAt : -1)}
+					hide={studio.talkingAt}
 					landing={landing && carrying ? { mouth: landing, at: carrying.at } : undefined}
 				/>
 				{#if studio.picture && grip && changed}

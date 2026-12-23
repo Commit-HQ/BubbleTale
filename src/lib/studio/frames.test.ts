@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { bend, closedAway, closedSlide, turned } from './frames.ts';
+import { bend, changes, closedAway, closedSlide, turned } from './frames.ts';
+import { videoFps } from './timeline.ts';
+import type { VideoPage } from './video.worker.ts';
 
 it('turns a page slowly at first and last, from just after lying to just before it’s gone', () => {
 	const steps = Array.from({ length: 22 }, (_, at) => turned(at, 22));
@@ -25,13 +27,37 @@ it('lifts a paper page’s edge first and bends it, and a hard cover as one', ()
 });
 
 it('slides the closed book in from where the last page left it, left of the spine, and leaves it in the middle', () => {
-	const fps = 25;
-	const slide = Math.round(closedSlide * fps);
-	expect(closedAway(-1, fps)).toBe(1);
-	expect(closedAway(0, fps)).toBeLessThan(1);
-	expect(closedAway(slide - 1, fps)).toBe(0);
-	expect(closedAway(slide * 3, fps)).toBe(0);
+	const slide = Math.round(closedSlide * videoFps);
+	expect(closedAway(-1)).toBe(1);
+	expect(closedAway(0)).toBeLessThan(1);
+	expect(closedAway(slide - 1)).toBe(0);
+	expect(closedAway(slide * 3)).toBe(0);
 	for (let frame = 1; frame < slide; frame++) {
-		expect(closedAway(frame, fps)).toBeLessThan(closedAway(frame - 1, fps));
+		expect(closedAway(frame)).toBeLessThan(closedAway(frame - 1));
 	}
+});
+
+it('draws a page again only when it looks different: as its mouth moves, it turns, or the closed book slides in', () => {
+	const page: VideoPage = {
+		kind: 'page',
+		picture: 'p',
+		start: 0,
+		frames: 8,
+		turning: 2,
+		voices: []
+	};
+	const drawn = (shown: VideoPage) =>
+		Array.from({ length: shown.frames }, (_, frame) => frame).filter((at) => changes(shown, at));
+	expect(drawn(page)).toEqual([0, 6, 7]);
+	const mouth = { a: { x: 0, y: 0 }, b: { x: 1, y: 0 } };
+	const talk = {
+		mouths: [mouth, mouth],
+		who: Int8Array.of(0, 0, 0, 1, 1, -1, -1, -1),
+		open: Float32Array.of(0, 0.5, 0.5, 0.5, 1, 0, 0, 0)
+	};
+	expect(drawn({ ...page, talk })).toEqual([0, 1, 3, 4, 5, 6, 7]);
+	const slide = Math.round(closedSlide * videoFps);
+	expect(drawn({ ...page, kind: 'back', frames: slide * 2, turning: 0 })).toEqual(
+		Array.from({ length: slide }, (_, frame) => frame)
+	);
 });

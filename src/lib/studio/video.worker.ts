@@ -1,12 +1,12 @@
 // Makes a story's video in a worker, faster than it plays: each page's picture is read from IndexedDB, drawn, and
 // encoded with the browser's own video encoder (WebCodecs), and Mediabunny writes the encoded frames into an MP4
-// file, or a WebM file where the browser can't encode H.264. A page with mouths is drawn again for every frame,
-// the mouth of the voice heard then as open as it's loud; any other page is the same frame for as long as it
-// shows, until it turns over to the next (frames.ts). The pages' voices arrive laid along the story as one row
-// of samples the page decoded, and are encoded beside the pictures, as AAC, or Opus where the browser can't
-// encode that. The covers come drawn by the page (cover.ts): the front without its picture, which goes on it
-// here, and the back. A browser without WebCodecs here, or one that can encode neither, says so, and the page
-// records the story as it plays instead (video.ts).
+// file, or a WebM file where the browser can't encode H.264. A page is drawn again whenever its mouth has moved,
+// the mouth of the voice heard then as open as it's loud, and for each frame of its turn over to the next
+// (frames.ts); otherwise it's the same frame for as long as it shows. The pages' voices arrive laid along the
+// story as one row of samples the page decoded, and are encoded beside the pictures, as AAC, or Opus where the
+// browser can't encode that. The covers come drawn by the page (cover.ts): the front without its picture, which
+// goes on it here, and the back. A browser without WebCodecs here, or one that can encode neither, says so, and
+// the page records the story as it plays instead (video.ts).
 
 import {
 	AudioSample,
@@ -23,24 +23,21 @@ import {
 	WebMOutputFormat
 } from 'mediabunny';
 import type { Front } from './cover.ts';
-import { closedAway, drawShown, drawTurnAt, drawTurnEnds, readShown } from './frames.ts';
+import { changes, filming } from './frames.ts';
 import type { Mouth } from './mouth.ts';
 import type { Quality } from './settings.ts';
-import type { Turn } from './timeline.ts';
+import { videoFps as fps, type Turn } from './timeline.ts';
 
-/** A page as the worker draws it: its place in the video, and, for mouths that talk, the mouth of each told voice
+/** A page as the worker draws it: its place in the video, and, where a mouth talks, the mouth of each told voice
  * and, for each of the page's frames, which voice is heard, -1 for none, and how far its mouth is open. */
 export type VideoPage = Turn & {
-	mouths?: (Mouth | undefined)[];
-	who?: Int8Array;
-	open?: Float32Array;
+	talk?: { mouths: (Mouth | undefined)[]; who: Int8Array; open: Float32Array };
 };
 
 export type VideoJob = {
 	pages: VideoPage[];
 	width: number;
 	height: number;
-	fps: number;
 	quality: Quality;
 	/** The pages' voices laid along the story (voice.ts), and how many samples make a second. */
 	voice?: { samples: Float32Array; rate: number };
@@ -61,7 +58,7 @@ const reply = (message: VideoReply, transfer: Transferable[] = []) =>
 	self.postMessage(message, { transfer });
 
 self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
-	const { pages, width, height, fps, quality, voice, front, back } = data;
+	const { pages, width, height, quality, voice, front, back } = data;
 	if (typeof VideoEncoder !== 'function' || typeof OffscreenCanvas !== 'function') {
 		return reply({ type: 'unsupported' });
 	}
@@ -117,49 +114,15 @@ self.onmessage = async ({ data }: MessageEvent<VideoJob>) => {
 			await sound.add(sample);
 			sample.close();
 		};
-		const size = { width, height };
-		const covers = { front, back };
-		// The page that turns away, as it was last shown, and the next page, as it first shows.
-		const leaving = new OffscreenCanvas(width, height);
-		const coming = new OffscreenCanvas(width, height);
-		// The next picture decodes while this page encodes.
-		let picture = await readShown(pages[0]);
-		let upcoming = readShown(pages[1]);
+		const draw = filming(context, { width, height }, { front, back }, pages);
 		let frame = 0;
-		for (let index = 0; index < pages.length; index++) {
-			const page = pages[index];
-			const after = pages[index + 1];
-			const still = page.frames - (after ? page.turning : 0);
-			for (let shown = 0; shown < still; shown++) {
-				// A page without a mouth is drawn once and encoded again for each frame, which costs next to nothing;
-				// the closed book is drawn again while it slides in.
-				const moving = page.kind === 'back' && closedAway(shown - 1, fps) > 0;
-				if (shown === 0 || page.open || moving)
-					drawShown(context, size, covers, page, picture, shown);
+		for (const [index, page] of pages.entries()) {
+			for (let at = 0; at < page.frames; at++) {
+				// A frame that looks like the one before it is only encoded again, which costs next to nothing.
+				if (changes(page, at)) await draw(index, at);
 				await source.add(frame++ / fps, 1 / fps);
 				await speakUntil(frame / fps);
 			}
-			const following = await upcoming;
-			if (after && still < page.frames) {
-				drawTurnEnds(
-					leaving.getContext('2d')!,
-					coming.getContext('2d')!,
-					size,
-					covers,
-					page,
-					picture,
-					after,
-					following
-				);
-				for (let at = 0; at < page.turning; at++) {
-					drawTurnAt(context, size, covers, page, after, leaving, coming, at);
-					await source.add(frame++ / fps, 1 / fps);
-					await speakUntil(frame / fps);
-				}
-			}
-			picture?.close();
-			picture = following;
-			upcoming = readShown(pages[index + 2]);
 			if (page.kind !== 'back') reply({ type: 'progress', done: index + 1 });
 		}
 		front.board.close();

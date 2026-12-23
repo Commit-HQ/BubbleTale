@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { coverOf, drawFront, frontOf } from '#lib/studio/cover.ts';
+	import { coverOf, drawPage, frontOf } from '#lib/studio/cover.ts';
 	import type { Story } from '#lib/studio/stories.ts';
 
 	// A story's front cover, as its book has it: the first page's picture on the board in its colour and
@@ -36,7 +36,7 @@
 		image.src = src;
 		image
 			.decode()
-			.then(() => !gone && drawFront(context, area, front, image, undefined, 0))
+			.then(() => !gone && drawPage(context, area, front, image))
 			.catch(() => {});
 		return () => (gone = true);
 	});

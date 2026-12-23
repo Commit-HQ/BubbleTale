@@ -75,7 +75,6 @@ export const en = {
 		copy: 'Something on this page broke. Going back usually helps.',
 		missingTitle: 'This page has popped',
 		missingCopy: 'Like a soap bubble. Maybe the address is wrong, or the page has moved.',
-		home: 'Back to the start',
 		app: 'Back to my stories'
 	},
 	app: {
@@ -84,7 +83,6 @@ export const en = {
 			new: 'New story',
 			intro:
 				'Draw a picture, snap it, then drag a round button onto a mouth and hold it to tell what happens. Page by page, it becomes a book. Stories stay on this device, so save the ones you love as videos.',
-			pages,
 			/** A story's card, for screen readers: when it was made and how long it is. */
 			open: (when: string, count: number, voiced: number) =>
 				`Story from ${when}, ${pages(count)}${voiced ? `, ${told(voiced)}` : ''}`,

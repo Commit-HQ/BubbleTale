@@ -74,7 +74,7 @@ export function stickersIn(kept: unknown): Sticker[] {
  */
 export function addSticker(stickers: readonly Sticker[], kind: StickerKind, turn: number) {
 	const kept = stickers.length >= mostStickers ? stickers.slice(1) : [...stickers];
-	const room = (spot: { x: number; y: number }) =>
+	const room = (spot: Point) =>
 		Math.min(Infinity, ...kept.map(({ x, y }) => Math.hypot(x - spot.x, y - spot.y)));
 	const spot =
 		stickerSpots.find((candidate) => room(candidate) > 0.12) ??
@@ -83,11 +83,7 @@ export function addSticker(stickers: readonly Sticker[], kind: StickerKind, turn
 }
 
 /** The sticker under `point`, in the pixels of a cover of `size`: the one on top where they overlap, or -1. */
-export function stickerAt(
-	stickers: readonly Sticker[],
-	size: Size,
-	point: { x: number; y: number }
-) {
+export function stickerAt(stickers: readonly Sticker[], size: Size, point: Point) {
 	const reach = stickerSize(size) / 2;
 	for (let at = stickers.length - 1; at >= 0; at--) {
 		const { x, y } = stickers[at];
@@ -97,11 +93,7 @@ export function stickerAt(
 }
 
 /** The stickers with the one at `at` moved to `to`, in shares of the cover, kept on it, and on top of the rest. */
-export function moveSticker(
-	stickers: readonly Sticker[],
-	at: number,
-	to: { x: number; y: number }
-) {
+export function moveSticker(stickers: readonly Sticker[], at: number, to: Point) {
 	const moving = stickers[at];
 	if (!moving) return [...stickers];
 	return [
@@ -160,6 +152,13 @@ export function circle(path: CanvasPath, x: number, y: number, radius: number) {
 	path.arc(x, y, radius, 0, tau);
 }
 
+/** A circle filled by itself. */
+export function dot(context: Context, x: number, y: number, radius: number) {
+	context.beginPath();
+	context.arc(x, y, radius, 0, tau);
+	context.fill();
+}
+
 /** A crescent: a circle with another, up and to the right of its middle, taken out of it. */
 function crescent(path: CanvasPath, a: Point, ra: number, b: Point, rb: number) {
 	const dx = b.x - a.x;
@@ -201,41 +200,38 @@ function gloss(context: Context, x: number, y: number, rx: number, ry: number, t
 	context.restore();
 }
 
-/** Two eyes, each with a glint, and a smile, as the sun, the star, and the flower have. */
-function face(context: Context, x: number, y: number, size: number, ink: string) {
+/** Two eyes, each with a glint, and a smile, as the sun, the star, and the flower have, `y` below their middle. */
+function face(context: Context, y: number, size: number) {
+	const ink = '#6b3d00';
 	context.save();
 	context.fillStyle = ink;
 	for (const side of [-1, 1]) {
 		context.beginPath();
-		context.ellipse(x + side * size * 0.36, y - size * 0.12, size * 0.11, size * 0.15, 0, 0, tau);
+		context.ellipse(side * size * 0.36, y - size * 0.12, size * 0.11, size * 0.15, 0, 0, tau);
 		context.fill();
 	}
 	context.fillStyle = '#ffffff';
 	for (const side of [-1, 1]) {
-		context.beginPath();
-		context.arc(x + side * size * 0.36 + size * 0.04, y - size * 0.18, size * 0.04, 0, tau);
-		context.fill();
+		dot(context, side * size * 0.36 + size * 0.04, y - size * 0.18, size * 0.04);
 	}
 	context.strokeStyle = ink;
 	context.lineWidth = size * 0.11;
 	context.lineCap = 'round';
 	context.beginPath();
-	context.arc(x, y + size * 0.06, size * 0.3, Math.PI * 0.2, Math.PI * 0.8);
+	context.arc(0, y + size * 0.06, size * 0.3, Math.PI * 0.2, Math.PI * 0.8);
 	context.stroke();
 	context.globalAlpha = 0.45;
 	context.fillStyle = '#ff6b6b';
-	for (const side of [-1, 1]) {
-		context.beginPath();
-		context.arc(x + side * size * 0.6, y + size * 0.14, size * 0.13, 0, tau);
-		context.fill();
-	}
+	for (const side of [-1, 1]) dot(context, side * size * 0.6, y + size * 0.14, size * 0.13);
 	context.restore();
 }
 
-/** A sticker's outline, its white edge follows, and the drawing on it, in a square 100 across round 0, 0. */
+/** A sticker's outline, its white edge follows, and the drawing on it, in a square 100 across round 0, 0, with the
+ * string that hangs from it, if any, which the edge follows too. */
 type Design = {
 	outline: (path: Path2D) => void;
 	draw: (context: Context, outline: Path2D) => void;
+	string?: (path: Path2D) => void;
 };
 
 const designs: Record<StickerKind, Design> = {
@@ -257,10 +253,8 @@ const designs: Record<StickerKind, Design> = {
 			disc.addColorStop(0.55, '#ffd43b');
 			disc.addColorStop(1, '#ffb703');
 			context.fillStyle = disc;
-			context.beginPath();
-			context.arc(0, 0, 28, 0, tau);
-			context.fill();
-			face(context, 0, 2, 26, '#6b3d00');
+			dot(context, 0, 0, 28);
+			face(context, 2, 26);
 		}
 	},
 	star: {
@@ -269,7 +263,7 @@ const designs: Record<StickerKind, Design> = {
 		},
 		draw(context, outline) {
 			fill(context, outline, vertical(context, -45, 40, '#ffe45c', '#ffa40a'));
-			face(context, 0, 6, 22, '#6b3d00');
+			face(context, 6, 22);
 			gloss(context, -13, -12, 7, 4, -0.7);
 		}
 	},
@@ -350,10 +344,8 @@ const designs: Record<StickerKind, Design> = {
 			middle.addColorStop(0, '#fff3a6');
 			middle.addColorStop(1, '#ffb703');
 			context.fillStyle = middle;
-			context.beginPath();
-			context.arc(0, 0, 18, 0, tau);
-			context.fill();
-			face(context, 0, 1, 16, '#6b3d00');
+			dot(context, 0, 0, 18);
+			face(context, 1, 16);
 		}
 	},
 	moon: {
@@ -373,9 +365,7 @@ const designs: Record<StickerKind, Design> = {
 			context.stroke();
 			context.globalAlpha = 0.45;
 			context.fillStyle = '#ff8a5c';
-			context.beginPath();
-			context.arc(-15, 17, 5, 0, tau);
-			context.fill();
+			dot(context, -15, 17, 5);
 			// Its craters, faint.
 			context.globalAlpha = 0.35;
 			context.fillStyle = '#e0a020';
@@ -384,9 +374,7 @@ const designs: Record<StickerKind, Design> = {
 				[-12, 32, 3.5],
 				[-34, 22, 2.5]
 			]) {
-				context.beginPath();
-				context.arc(x, y, r, 0, tau);
-				context.fill();
+				dot(context, x, y, r);
 			}
 			context.restore();
 		}
@@ -423,13 +411,9 @@ const designs: Record<StickerKind, Design> = {
 				[22, '#3ccf6e']
 			] as const) {
 				context.fillStyle = colour;
-				context.beginPath();
-				context.arc(x, 21, 5.5, 0, tau);
-				context.fill();
+				dot(context, x, 21, 5.5);
 				context.fillStyle = '#ffffff';
-				context.beginPath();
-				context.arc(x - 1.8, 19.2, 1.6, 0, tau);
-				context.fill();
+				dot(context, x - 1.8, 19.2, 1.6);
 			}
 			context.fillStyle = '#ff4d6d';
 			for (const [x, y] of [
@@ -437,9 +421,7 @@ const designs: Record<StickerKind, Design> = {
 				[0, -32],
 				[40, -24]
 			]) {
-				context.beginPath();
-				context.arc(x, y, 5.5, 0, tau);
-				context.fill();
+				dot(context, x, y, 5.5);
 			}
 			context.restore();
 			gloss(context, -24, -2, 5, 9, 0.6);
@@ -458,15 +440,13 @@ const designs: Record<StickerKind, Design> = {
 		draw(context, outline) {
 			fill(context, outline, vertical(context, -48, 26, '#ff7a7a', '#e02a3c'));
 			gloss(context, -12, -28, 7, 12, 0.45);
+		},
+		string(path) {
+			path.moveTo(0, 26);
+			path.bezierCurveTo(9, 33, -8, 40, 2, 48);
 		}
 	}
 };
-
-/** The balloon's string, which the sticker's edge follows too, a little wider. */
-function balloonString(path: CanvasPath) {
-	path.moveTo(0, 26);
-	path.bezierCurveTo(9, 33, -8, 40, 2, 48);
-}
 
 /**
  * A sticker, `size` across, its middle at `x`, `y`, turned `turn` radians: its white edge, with the shade it
@@ -484,6 +464,8 @@ export function drawSticker(
 	const scale = size / 100;
 	const outline = new Path2D();
 	design.outline(outline);
+	const string = new Path2D();
+	design.string?.(string);
 	context.save();
 	context.translate(x, y);
 	context.rotate(turn);
@@ -499,21 +481,13 @@ export function drawSticker(
 	context.lineWidth = 12;
 	context.stroke(outline);
 	context.fill(outline);
-	if (kind === 'balloon') {
-		const string = new Path2D();
-		balloonString(string);
-		context.lineWidth = 11;
-		context.stroke(string);
-	}
+	context.lineWidth = 11;
+	context.stroke(string);
 	context.shadowColor = 'transparent';
 	design.draw(context, outline);
-	if (kind === 'balloon') {
-		const string = new Path2D();
-		balloonString(string);
-		context.strokeStyle = '#7d8594';
-		context.lineWidth = 2.2;
-		context.stroke(string);
-	}
+	context.strokeStyle = '#7d8594';
+	context.lineWidth = 2.2;
+	context.stroke(string);
 	context.restore();
 }
 

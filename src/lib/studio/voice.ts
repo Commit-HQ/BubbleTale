@@ -5,22 +5,19 @@
 
 import { CameraError, closeStream, problemOf } from './camera.ts';
 
-/** The first kind of sound file this browser's recorder writes. */
-function recordedType() {
+/** The first of `types` of file that this browser's recorder writes, if it writes any. */
+export function recordable(types: string[]) {
 	if (typeof MediaRecorder !== 'function') return undefined;
-	return ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find(
-		(type) => MediaRecorder.isTypeSupported(type)
-	);
+	return types.find((type) => MediaRecorder.isTypeSupported(type));
 }
 
-/** Whether this browser can record a voice. */
-export function recordsVoice() {
-	return Boolean(navigator.mediaDevices?.getUserMedia) && recordedType() !== undefined;
-}
+/** The kind of sound file a voice is recorded in. */
+const voiceType = () =>
+	recordable(['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus']);
 
 /** Opens the microphone for a voice, or says what went wrong, as the camera does. */
 export async function openMicrophone(): Promise<MediaStream> {
-	if (!recordsVoice()) throw new CameraError('unsupported');
+	if (!navigator.mediaDevices?.getUserMedia || !voiceType()) throw new CameraError('unsupported');
 	try {
 		return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
 	} catch (error) {
@@ -37,7 +34,7 @@ export class VoiceRecorder {
 	constructor(stream: MediaStream) {
 		this.#stream = stream;
 		this.#recorder = new MediaRecorder(stream, {
-			mimeType: recordedType(),
+			mimeType: voiceType(),
 			audioBitsPerSecond: 96_000
 		});
 		this.#recorder.ondataavailable = ({ data }) => data.size && this.#chunks.push(data);
@@ -65,11 +62,8 @@ export class VoiceRecorder {
 
 /** A voice as one row of samples, 48,000 a second: its channels, if it has several, mixed into one. */
 export async function voiceSamples(voice: Blob): Promise<Float32Array<ArrayBuffer>> {
-	const Offline =
-		window.OfflineAudioContext ??
-		(window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext })
-			.webkitOfflineAudioContext;
-	const decoded = await new Offline(1, 1, voiceRate).decodeAudioData(await voice.arrayBuffer());
+	const context = new OfflineAudioContext(1, 1, voiceRate);
+	const decoded = await context.decodeAudioData(await voice.arrayBuffer());
 	const samples = new Float32Array(decoded.length);
 	for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
 		const data = decoded.getChannelData(channel);

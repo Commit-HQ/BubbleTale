@@ -20,21 +20,22 @@
 	import {
 		coverOf,
 		drawEndpaper,
-		drawFront,
 		drawPage,
 		frontOf,
-		renderBacks,
+		pageCanvas,
+		renderBack,
 		type BackWords,
 		type Front
 	} from '#lib/studio/cover.ts';
 	import { opening, type Mouth } from '#lib/studio/mouth.ts';
 	import { decodeVoice, soundContext, speak, wake, type Speaking } from '#lib/studio/sound.ts';
-	import { getImages, toldVoices, type Story, type Told } from '#lib/studio/stories.ts';
+	import { getImages, toldVoices, type Story } from '#lib/studio/stories.ts';
 	import { betweenVoices } from '#lib/studio/timeline.ts';
 	import type { LeafThrough, PageChangeDetail, PageSource } from 'leafthrough';
 	import { onMount, tick, untrack } from 'svelte';
 	import type { CanvasTexture } from 'three';
-	import { brightButton } from './ui.ts';
+	import { whileTalking } from './loop.ts';
+	import { brightButton, roundButton } from './ui.ts';
 
 	// The story read as a book, in a dark room with a warm lamp. Its pages are paper that bends as it turns:
 	// LeafThrough, drawn with three.js, both loaded only now, so the studio never carries them. The book reads
@@ -66,9 +67,9 @@
 	};
 
 	let dialog: HTMLDialogElement;
-	let container = $state<HTMLDivElement>();
+	let container: HTMLDivElement;
 	/** The space between the bars, which the page fills, and where the book's element goes for that (book.ts). */
-	let stage = $state<HTMLDivElement>();
+	let stage: HTMLDivElement;
 	let space = $state<Rect>();
 	let layout = $state<Layout>('single');
 	const place = $derived(space && bookBox(space, story.height / story.width, layout));
@@ -77,9 +78,12 @@
 	let playing = $state(true);
 	/** Whether the last page has been read, which shows the end. */
 	let ended = $state(false);
-	/** The first sheet in view, and all of them. */
-	let page = $state(0);
+	/** The sheets in view, in the book's order. */
 	let shown = $state<number[]>([0]);
+
+	/** The buttons that turn the pages, on either side of the one that reads. */
+	const turnButton =
+		'grid size-16 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20 active:scale-90 disabled:opacity-30 motion-reduce:active:scale-100';
 
 	// The story stays as it was opened while the book is open.
 	// svelte-ignore state_referenced_locally
@@ -87,7 +91,7 @@
 	// svelte-ignore state_referenced_locally
 	const cover = coverOf(story);
 	/** The book's pages: the covers, the story's pages, and endpapers, which depend on how it lies open. */
-	let sheets = $state.raw<Sheet[]>([]);
+	const sheets = $derived(sheetsFor(count, layout));
 	/** How far the book moves, in pixels, to lie in the middle while it's closed (book.ts). */
 	const shift = $derived(
 		space
@@ -108,7 +112,6 @@
 	 */
 	function move(to: number) {
 		cancelAnimationFrame(moving);
-		if (gone) return;
 		const from = moved;
 		const start = performance.now();
 		const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 600;
@@ -146,17 +149,10 @@
 	let magazine: LeafThrough | undefined;
 	/** The pages that talk, by their place in the story; the front cover is the first. */
 	const talking = new Map<number, Talking>();
-	/** The voices decoded, by their IDs. */
-	const voices = new Map<string, Promise<AudioBuffer | undefined>>();
 	let addresses: string[] = [];
-	/** The pages drawn for the book: the front cover where it doesn't talk, the endpaper, the blank back of a page
-	 * (unprinted paper, LeafThrough's), and the back cover, which closes the book on its spine on the right. */
-	let drawn: {
-		front?: HTMLCanvasElement;
-		endpaper?: HTMLCanvasElement;
-		blank?: HTMLCanvasElement;
-		back?: HTMLCanvasElement;
-	} = {};
+	/** The sheets drawn for the book, by their kind: the front cover where it doesn't talk, the endpaper, the blank
+	 * back of a page (unprinted paper, LeafThrough's), and the back cover. */
+	const drawn: Partial<Record<Sheet['kind'], HTMLCanvasElement>> = {};
 
 	/** The story's pages after the cover, which the counter counts. */
 	const inside = count - 1;
@@ -179,12 +175,6 @@
 		voice = undefined;
 	}
 
-	function hearing(voice: Told) {
-		let decoded = voices.get(voice.id);
-		if (!decoded) voices.set(voice.id, (decoded = decodeVoice(voice.sound)));
-		return decoded;
-	}
-
 	/**
 	 * LeafThrough 0.1.8 draws a frame only when its pages move or something it knows of changed, and has no
 	 * public way to say a page's picture did. Its private flag does that; the version is pinned (package.json),
@@ -195,7 +185,7 @@
 		if (internals && 'needsRender' in internals) internals.needsRender = true;
 	}
 
-	function paint(page: Talking, mouth: Mouth | undefined, open: number) {
+	function paint(page: Talking, mouth?: Mouth, open = 0) {
 		const { canvas, context } = page;
 		const area = { width: canvas.width, height: canvas.height };
 		drawPage(context, area, page.front, page.picture, mouth, open);
@@ -203,44 +193,30 @@
 		redraw();
 	}
 
-	/** Moves a mouth on a page with its voice, about thirty times a second, until the returned function shuts it. */
+	/** Moves a mouth on a page with its voice until the returned function shuts it. */
 	function talk(index: number, mouth: Mouth | undefined, speaking: Speaking) {
 		const page = talking.get(index);
 		if (!page || !mouth) return () => {};
-		let frame = 0;
-		let last = 0;
-		let open = true;
-		const step = (now: number) => {
-			frame = requestAnimationFrame(step);
-			if (now - last < 33) return;
-			last = now;
-			paint(page, mouth, opening(speaking.loudness()));
-		};
-		frame = requestAnimationFrame(step);
+		const stop = whileTalking(
+			() => opening(speaking.loudness()),
+			(open) => paint(page, mouth, open)
+		);
 		return () => {
-			if (!open) return;
-			open = false;
-			cancelAnimationFrame(frame);
-			paint(page, mouth, 0);
+			stop();
+			paint(page);
 		};
 	}
 
-	/** Settles once no page is turning, or the reading `mine` has been stopped meanwhile. */
-	function still(mine: number) {
-		return new Promise<void>((resolve) => {
-			const check = () => {
-				if (mine !== reading || !magazine) return resolve();
-				if (magazine.turning) return void requestAnimationFrame(check);
-				wait = setTimeout(
-					() => (magazine?.turning ? requestAnimationFrame(check) : resolve()),
-					150
-				);
-			};
-			check();
-		});
+	/** Settles once the pages have lain still for a moment, or the reading `mine` has been stopped meanwhile. */
+	async function still(mine: number) {
+		do {
+			await landed();
+			if (mine !== reading) return;
+			await pause(150);
+		} while (magazine?.turning);
 	}
 
-	/** Waits `ms` milliseconds, as the reading `mine`, which a hush cuts short. */
+	/** Waits `ms` milliseconds, as a reading does; a hush leaves it waiting for good. */
 	function pause(ms: number) {
 		return new Promise((resolve) => (wait = setTimeout(resolve, ms)));
 	}
@@ -252,14 +228,12 @@
 		if (!playing || !magazine) return;
 		await still(mine);
 		if (mine !== reading || !magazine) return;
-		const inView = [...magazine.visiblePages].sort((a, b) => a - b);
 		let told = false;
-		for (const at of inView) {
+		for (const at of magazine.visiblePages) {
 			const index = storyPage(sheets[at]);
-			const page = index === undefined ? undefined : story.pages[index];
-			if (index === undefined || !page) continue;
-			for (const heard of toldVoices(page)) {
-				const buffer = await hearing(heard);
+			if (index === undefined) continue;
+			for (const heard of toldVoices(story.pages[index])) {
+				const buffer = await decodeVoice(heard.sound);
 				if (mine !== reading) return;
 				if (!buffer) continue;
 				// A moment between one character and the next, as they answer each other.
@@ -267,11 +241,11 @@
 				if (mine !== reading) return;
 				told = true;
 				const speaking = speak(buffer);
-				const quiet = talk(index, heard.mouth, speaking);
-				voice = { speaking, quiet };
+				voice = { speaking, quiet: talk(index, heard.mouth, speaking) };
 				await speaking.ended;
-				quiet();
+				// A hush has shut the mouth already.
 				if (mine !== reading) return;
+				voice?.quiet();
 				voice = undefined;
 			}
 		}
@@ -321,7 +295,6 @@
 	}
 
 	function turned(detail: PageChangeDetail) {
-		page = detail.page;
 		shown = detail.visiblePages;
 		if (!atEnd(detail.visiblePages, sheets.length)) ended = false;
 		void read();
@@ -329,33 +302,18 @@
 
 	/** What a sheet of the book shows, and how a screen reader names it. */
 	function source(sheet: Sheet): PageSource {
-		const index = storyPage(sheet);
-		// The endpaper's paper, which a page whose picture is missing shows too.
-		const blank = drawn.endpaper ?? document.createElement('canvas');
-		if (sheet.kind === 'cover') {
-			return { src: talking.get(0)?.texture ?? drawn.front ?? blank, alt: t.cover };
-		}
-		if (sheet.kind === 'back') return { src: drawn.back ?? blank, alt: t.back };
-		if (sheet.kind === 'blank') return { src: drawn.blank ?? blank, alt: '' };
-		if (sheet.kind === 'endpaper' || index === undefined) return { src: blank, alt: '' };
-		return {
-			src: talking.get(index)?.texture ?? (addresses[index] || blank),
-			alt: t.pageLabel(index, inside)
-		};
+		const talks = talking.get(storyPage(sheet) ?? -1)?.texture;
+		const still = sheet.kind === 'page' ? addresses[sheet.index] : drawn[sheet.kind];
+		// A page whose picture is missing shows the endpaper's paper, as the back cover does until it's drawn.
+		return { src: talks ?? (still || drawn.endpaper!), alt: nameOf(sheet) };
 	}
 
-	/** What a screen reader hears as the pages turn: the covers by name, the story's pages by number. */
-	function describe(visible: number[]) {
-		return visible
-			.map((at) => {
-				const sheet = sheets[at];
-				if (sheet?.kind === 'cover') return t.cover;
-				if (sheet?.kind === 'back') return t.back;
-				if (sheet?.kind === 'page') return t.pageLabel(sheet.index, inside);
-				return '';
-			})
-			.filter(Boolean)
-			.join(', ');
+	/** A sheet's name for a screen reader: the covers by name, the story's pages by number, and no other. */
+	function nameOf(sheet: Sheet | undefined) {
+		if (sheet?.kind === 'cover') return t.cover;
+		if (sheet?.kind === 'back') return t.back;
+		if (sheet?.kind === 'page') return t.pageLabel(sheet.index, inside);
+		return '';
 	}
 
 	onMount(() => {
@@ -363,7 +321,6 @@
 		wake();
 		const landscape = matchMedia('(orientation: landscape)');
 		layout = layoutFor(story, landscape.matches);
-		sheets = sheetsFor(count, layout);
 		// Turned the other way, the book may lie open on two pages, or one, with endpapers or without: it opens
 		// again at the story's page that was in view.
 		const turn = () => {
@@ -373,7 +330,6 @@
 			// A book closed on its back cover stays closed on it, at its end.
 			const onBack = shown.some((sheet) => sheets[sheet]?.kind === 'back');
 			layout = next;
-			sheets = sheetsFor(count, layout);
 			if (!magazine) return;
 			hush();
 			magazine.update({ pages: sheets.map(source) });
@@ -382,7 +338,6 @@
 		};
 		landscape.addEventListener('change', turn);
 		const measure = () => {
-			if (!stage) return;
 			space = {
 				x: stage.offsetLeft,
 				y: stage.offsetTop,
@@ -391,7 +346,7 @@
 			};
 		};
 		const sizes = new ResizeObserver(measure);
-		if (stage) sizes.observe(stage);
+		sizes.observe(stage);
 		measure();
 
 		void (async () => {
@@ -408,60 +363,46 @@
 		void (async () => {
 			try {
 				const pictures = story.pages.map(({ picture }) => picture);
-				const [images, { LeafThrough }, THREE] = await Promise.all([
+				const [images, { LeafThrough }] = await Promise.all([
 					getImages(pictures),
-					import('leafthrough'),
-					import('three')
+					import('leafthrough')
 				]);
+				// LeafThrough has loaded three.js with it. Taken by name, the build leaves out what neither uses.
+				const { CanvasTexture, SRGBColorSpace } = await import('three');
 				if (gone) return;
 				addresses = pictures.map((id) => {
 					const image = images.get(id);
 					return image ? URL.createObjectURL(image) : '';
 				});
 				const size = talkingSize(story);
-				const canvasOf = () => {
-					const canvas = document.createElement('canvas');
-					canvas.width = size.width;
-					canvas.height = size.height;
-					return canvas;
-				};
 				const front = frontOf(size, cover);
-				const [[backCover]] = await Promise.all([
-					renderBacks(story, back, size, ['right'], images),
-					...story.pages.map(async ({ picture, voices: said }, index) => {
-						const image = images.get(picture);
-						const talks = toldVoices({ voices: said }).some(({ mouth }) => mouth);
+				await Promise.all(
+					story.pages.map(async (page, index) => {
+						const image = images.get(page.picture);
+						const talks = toldVoices(page).some(({ mouth }) => mouth);
 						if (!image || (!talks && index > 0)) return;
-						const bitmap = await createImageBitmap(image);
-						const canvas = canvasOf();
+						const picture = await createImageBitmap(image);
+						const canvas = pageCanvas(size);
 						const context = canvas.getContext('2d')!;
 						if (!talks) {
 							// The front cover, which doesn't talk, is drawn once.
-							drawFront(context, size, front, bitmap, undefined, 0);
-							bitmap.close();
-							drawn.front = canvas;
+							drawPage(context, size, front, picture);
+							picture.close();
+							drawn.cover = canvas;
 							return;
 						}
-						const texture = new THREE.CanvasTexture(canvas);
-						texture.colorSpace = THREE.SRGBColorSpace;
-						const page = {
-							picture: bitmap,
-							canvas,
-							context,
-							texture,
-							front: index === 0 ? front : undefined
-						};
-						talking.set(index, page);
-						paint(page, undefined, 0);
+						const texture = new CanvasTexture(canvas);
+						texture.colorSpace = SRGBColorSpace;
+						const talker = { picture, canvas, context, texture, front: index ? undefined : front };
+						talking.set(index, talker);
+						paint(talker);
 					})
-				]);
-				const endpaper = canvasOf();
-				drawEndpaper(endpaper.getContext('2d')!, size, cover);
+				);
+				drawn.endpaper = pageCanvas(size);
+				drawEndpaper(drawn.endpaper.getContext('2d')!, size, cover);
 				// Transparent, which LeafThrough prints as its unprinted paper.
-				const unprinted = document.createElement('canvas');
-				unprinted.width = unprinted.height = 1;
-				drawn = { ...drawn, endpaper, blank: unprinted, back: backCover };
-				if (gone || !container) return;
+				drawn.blank = pageCanvas({ width: 1, height: 1 });
+				if (gone) return;
 				magazine = new LeafThrough(container, {
 					pages: sheets.map(source),
 					pageAspect: story.height / story.width,
@@ -469,7 +410,12 @@
 					layout: 'spread',
 					loop: false,
 					label: t.label,
-					formatPageLabel: ({ visiblePages }) => describe(visiblePages),
+					// What a screen reader hears as the pages turn.
+					formatPageLabel: ({ visiblePages }) =>
+						visiblePages
+							.map((at) => nameOf(sheets[at]))
+							.filter(Boolean)
+							.join(', '),
 					interaction: { keyboard: 'global' },
 					maxPixelRatio: 2,
 					lighting: { shadowMapSize: 1024 },
@@ -480,9 +426,12 @@
 					},
 					onPageChange: turned
 				});
+				// The back cover is made from every page's picture, so it's drawn once the book is open.
+				drawn.back = await renderBack(story, back, size, async (id) => images.get(id));
+				if (!gone) magazine.update({ pages: sheets.map(source) });
 			} catch (error) {
 				console.error(error);
-				if (!gone) phase = 'failed';
+				if (!gone && !magazine) phase = 'failed';
 			}
 		})();
 
@@ -506,7 +455,7 @@
 
 <dialog
 	bind:this={dialog}
-	class="book-room fixed inset-0 z-30 m-0 h-dvh max-h-none w-dvw max-w-none studio overflow-hidden p-0 text-white backdrop:bg-night"
+	class="book-room fixed inset-0 z-30 m-0 h-dvh max-h-none w-dvw max-w-none studio overflow-hidden text-white backdrop:bg-night"
 	aria-label={t.label}
 	{onclose}
 >
@@ -547,7 +496,7 @@
 	<header class="absolute inset-x-0 top-0 z-10 flex items-center gap-3 p-3">
 		<button
 			type="button"
-			class="grid size-14 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/15 backdrop-blur transition hover:bg-white/20 active:scale-90 motion-reduce:active:scale-100"
+			class="{roundButton} backdrop-blur"
 			aria-label={t.close}
 			onclick={() => dialog.close()}
 		>
@@ -571,9 +520,9 @@
 	>
 		<button
 			type="button"
-			class="grid size-16 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20 active:scale-90 disabled:opacity-30 motion-reduce:active:scale-100"
+			class={turnButton}
 			aria-label={t.previous}
-			disabled={phase !== 'ready' || page === 0}
+			disabled={phase !== 'ready' || shown[0] === 0}
 			onclick={previous}
 		>
 			<Icon name="chevronLeft" class="size-9" />
@@ -592,7 +541,7 @@
 		</button>
 		<button
 			type="button"
-			class="grid size-16 shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-white/20 active:scale-90 disabled:opacity-30 motion-reduce:active:scale-100"
+			class={turnButton}
 			aria-label={t.next}
 			disabled={phase !== 'ready'}
 			onclick={next}
@@ -633,7 +582,5 @@
 			radial-gradient(42rem 30rem at 50% 8%, rgb(255 197 77 / 0.24), transparent 70%),
 			radial-gradient(36rem 24rem at 50% 100%, rgb(255 111 177 / 0.1), transparent 70%),
 			var(--color-night);
-		padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-			env(safe-area-inset-left);
 	}
 </style>

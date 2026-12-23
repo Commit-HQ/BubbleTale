@@ -4,7 +4,7 @@
 	import { onMount, tick } from 'svelte';
 	import { locales, messages, type Locale } from '#lib/i18n/index.ts';
 	import { localizedPath } from '#lib/paths.ts';
-	import { loadSettings, saveSettings, type Settings } from '#lib/studio/settings.ts';
+	import { loadSettings, qualities, saveSettings, type Settings } from '#lib/studio/settings.ts';
 	import Choice from './Choice.svelte';
 	import Gate from './Gate.svelte';
 	import Switch from './Switch.svelte';
@@ -20,8 +20,6 @@
 	let heading = $state<HTMLHeadingElement>();
 	let open = $state(false);
 	const settings = $state(loadSettings());
-
-	const qualities = ['small', 'normal', 'high'] as const;
 
 	async function pass() {
 		open = true;

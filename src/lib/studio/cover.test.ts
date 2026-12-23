@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { backLayout, backPages, coverColours, coverOf, hash, mosaic, pictureBox } from './cover.ts';
+import {
+	backLayout,
+	backPages,
+	coverColours,
+	coverOf,
+	hash,
+	mosaic,
+	mosaicBox,
+	pictureBox
+} from './cover.ts';
 import {
 	addSticker,
 	mostStickers,
@@ -163,16 +172,12 @@ it('fills the back cover’s mosaic with every picture, without a gap or an over
 
 it('lays the back cover’s mosaic on the board by the spine’s side, under its words', () => {
 	const size = { width: 1280, height: 720 };
-	for (const spine of ['left', 'right'] as const) {
-		const { box, tiles } = backLayout(size, 5, 1, spine);
-		expect(box.y + box.height).toBeLessThan(size.height * 0.85);
-		for (const tile of tiles) {
-			expect(tile.x).toBeGreaterThan(box.x);
-			expect(tile.x + tile.width).toBeLessThan(box.x + box.width);
-		}
+	const box = mosaicBox(size);
+	expect(box.y + box.height).toBeLessThan(size.height * 0.85);
+	for (const tile of backLayout(size, 5, 1)) {
+		expect(tile.x).toBeGreaterThan(box.x);
+		expect(tile.x + tile.width).toBeLessThan(box.x + box.width);
 	}
-	// Further from the spine than from the other edge.
-	const right = backLayout(size, 1, 1, 'right').box;
-	expect(size.width - right.x - right.width).toBeGreaterThan(right.x);
-	expect(hash('a')).toBe(hash('a'));
+	// Further from the spine, on the right, than from the other edge.
+	expect(size.width - box.x - box.width).toBeGreaterThan(box.x);
 });

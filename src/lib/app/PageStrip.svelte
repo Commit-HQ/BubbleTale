@@ -25,7 +25,7 @@
 		shape,
 		cover,
 		t,
-		movable = true,
+		movable,
 		onselect,
 		onnew,
 		onmove,
@@ -39,12 +39,12 @@
 		cover: Cover | undefined;
 		t: Messages['app']['studio'];
 		/** Whether pages can be dragged to another place now. */
-		movable?: boolean;
+		movable: boolean;
 		onselect: (index: number) => void;
 		onnew: () => void;
 		/** Called as a dragged page takes another place, and once when it has been put down. */
-		onmove?: (from: number, to: number) => void;
-		onmoved?: () => void;
+		onmove: (from: number, to: number) => void;
+		onmoved: () => void;
 	} = $props();
 
 	let list = $state<HTMLOListElement>();
@@ -124,7 +124,7 @@
 		const to = Math.min(pages.length - 1, Math.max(0, slot));
 		if (to === from) return;
 		changed = true;
-		onmove?.(from, to);
+		onmove(from, to);
 	}
 
 	/** Scrolls the strip while the pointer is near one of its ends, so a page can go further than is in view. */
@@ -141,7 +141,7 @@
 	function drop() {
 		if (dragging) {
 			dropped = performance.now();
-			if (changed) onmoved?.();
+			if (changed) onmoved();
 		}
 		release();
 	}

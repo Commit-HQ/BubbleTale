@@ -40,10 +40,10 @@ export function newWidth(box: Rect) {
 
 /** A level mouth `width` screen pixels wide, its middle at `centre`, on the picture in `box`. */
 export function mouthAt(centre: Point, width: number, box: Rect): Mouth {
-	return normalize({
+	return {
 		a: toShare({ x: centre.x - width / 2, y: centre.y }, box),
 		b: toShare({ x: centre.x + width / 2, y: centre.y }, box)
-	});
+	};
 }
 
 /** The middle of a mouth on the screen. */
@@ -85,15 +85,17 @@ function fromLine(at: Point, a: Point, b: Point) {
 	return Math.hypot(at.x - (a.x + t * dx), at.y - (a.y + t * dy));
 }
 
+/** How near a mouth's end or its line a finger takes hold of it, in screen pixels. */
+const reach = 22;
+
 /**
- * What a finger at `at` on the screen takes hold of among `mouths`, within `reach` screen pixels: an end of one,
- * which stretches or turns it, or its line, which moves it; the nearest wins, and an end before a line.
+ * What a finger at `at` on the screen takes hold of among `mouths`: an end of one, which stretches or turns it, or
+ * its line, which moves it; the nearest wins, and an end before a line.
  */
 export function partUnder(
 	mouths: (Mouth | undefined)[],
 	at: Point,
-	box: Rect,
-	reach = 22
+	box: Rect
 ): { at: number; part: 'a' | 'b' | 'line' } | undefined {
 	let found: { at: number; part: 'a' | 'b' | 'line' } | undefined;
 	let nearest = reach;
@@ -166,14 +168,7 @@ export function drawTalking(
 	context.rotate(angle);
 	jaw();
 	context.clip();
-	const throat = context.createRadialGradient(
-		0,
-		drop * 0.4,
-		0,
-		0,
-		drop * 0.4,
-		Math.max(half, depth)
-	);
+	const throat = context.createRadialGradient(0, drop * 0.4, 0, 0, drop * 0.4, half);
 	throat.addColorStop(0, '#4a0f1c');
 	throat.addColorStop(1, '#0d0307');
 	context.fillStyle = throat;
@@ -220,7 +215,7 @@ export function drawTalking(
  * How loud a recording is through time: one value from 0 to 1 for each `1 / perSecond` of a second, measured
  * against its own loudest moment, so a quiet child and a loud one both open the mouth wide.
  */
-export function envelope(samples: Float32Array, rate: number, perSecond = 30): Float32Array {
+export function envelope(samples: Float32Array, rate: number, perSecond: number): Float32Array {
 	const step = Math.max(1, Math.floor(rate / perSecond));
 	const out = new Float32Array(Math.ceil(samples.length / step));
 	let peak = 1e-6;
@@ -236,6 +231,6 @@ export function envelope(samples: Float32Array, rate: number, perSecond = 30): F
 }
 
 /** The loudness `seconds` into a recording, from its envelope. */
-export function loudnessAt(levels: Float32Array, seconds: number, perSecond = 30) {
+export function loudnessAt(levels: Float32Array, seconds: number, perSecond: number) {
 	return levels[Math.floor(seconds * perSecond)] ?? 0;
 }

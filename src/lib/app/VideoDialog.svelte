@@ -2,12 +2,12 @@
 	import { onMount } from 'svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import type { Messages } from '#lib/i18n/index.ts';
-	import { coverOf, drawFront, frontOf, type BackWords } from '#lib/studio/cover.ts';
+	import { coverOf, drawPage, frontOf, type BackWords } from '#lib/studio/cover.ts';
 	import { decode } from '#lib/studio/decode.ts';
 	import type { Quality } from '#lib/studio/settings.ts';
 	import { getImage, voiced, type Story } from '#lib/studio/stories.ts';
 	import { canShare, fileName, makeVideo, type Video } from '#lib/studio/video.ts';
-	import { brightButton } from './ui.ts';
+	import { brightButton, quietButton } from './ui.ts';
 
 	// Making the story's video, then handing it on: shared to another app where the device can, such as the photo
 	// library or a messaging app, or saved as a file. Sharing needs a fresh tap, so it waits for one once the
@@ -78,8 +78,7 @@
 				const size = { width: story.width, height: story.height };
 				canvas.width = size.width;
 				canvas.height = size.height;
-				const front = frontOf(size, coverOf(story));
-				drawFront(canvas.getContext('2d')!, size, front, picture, undefined, 0);
+				drawPage(canvas.getContext('2d')!, size, frontOf(size, coverOf(story)), picture);
 			}
 			picture?.close();
 		});
@@ -125,11 +124,7 @@
 		<progress class="mt-5" max={total} value={done}></progress>
 		<p class="mt-2 text-center text-white/70">{t.progress(done, total)}</p>
 		<div class="mt-5 flex justify-center">
-			<button
-				type="button"
-				class="inline-flex min-h-12 items-center rounded-full px-5 font-semibold text-white/80 hover:bg-white/10"
-				onclick={() => dialog.close()}
-			>
+			<button type="button" class={quietButton} onclick={() => dialog.close()}>
 				{t.cancel}
 			</button>
 		</div>
@@ -139,11 +134,7 @@
 			<button type="button" class={brightButton} onclick={make}>
 				{t.retry}
 			</button>
-			<button
-				type="button"
-				class="inline-flex min-h-12 items-center rounded-full px-5 font-semibold text-white/80 hover:bg-white/10"
-				onclick={() => dialog.close()}
-			>
+			<button type="button" class={quietButton} onclick={() => dialog.close()}>
 				{t.close}
 			</button>
 		</div>
@@ -165,11 +156,7 @@
 			>
 				<Icon name="download" />{t.save}
 			</a>
-			<button
-				type="button"
-				class="inline-flex min-h-13 items-center rounded-full px-5 font-semibold text-white/80 hover:bg-white/10"
-				onclick={() => dialog.close()}
-			>
+			<button type="button" class="{quietButton} min-h-13!" onclick={() => dialog.close()}>
 				{t.close}
 			</button>
 		</div>

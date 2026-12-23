@@ -6,14 +6,14 @@
 		coverColours,
 		coverFrames,
 		coverPatterns,
+		drawPaper,
 		drawPattern,
-		framePath,
 		type Cover,
 		type CoverColour,
 		type CoverFrame,
 		type CoverPattern
 	} from '#lib/studio/cover.ts';
-	import { drawSticker, stickerKinds, type StickerKind } from '#lib/studio/stickers.ts';
+	import { dot, drawSticker, stickerKinds, type StickerKind } from '#lib/studio/stickers.ts';
 	import { pillButton, smallButton } from './ui.ts';
 
 	// Decorating the front cover: four kinds of choice, each behind a button with its picture, the cloth's colour,
@@ -37,6 +37,10 @@
 		onpeel: () => void;
 		ondone: () => void;
 	} = $props();
+
+	/** The cloth's colour, on its own, so the swatches are painted again when it changes, and not each time a sticker
+	 * is dragged a little, which makes a new cover. */
+	const colour = $derived(cover.colour);
 
 	type Kind = 'colour' | 'pattern' | 'frame' | 'stickers';
 	let open = $state<Kind>('colour');
@@ -91,14 +95,7 @@
 			}
 			// The picture as a little landscape, a sky, a sun, and a hill, cut to the shape on white paper.
 			const box = { x: 22, y: 24, width: 52, height: 48 };
-			context.beginPath();
-			framePath(context, box, choice.frame);
-			context.fillStyle = '#fffdf7';
-			context.strokeStyle = '#fffdf7';
-			context.lineWidth = 7;
-			context.lineJoin = choice.frame === 'rect' ? 'miter' : 'round';
-			context.fill();
-			context.stroke();
+			drawPaper(context, box, choice.frame, 3.5);
 			context.save();
 			context.clip();
 			const sky = context.createLinearGradient(0, box.y, 0, box.y + box.height);
@@ -107,9 +104,7 @@
 			context.fillStyle = sky;
 			context.fillRect(box.x, box.y, box.width, box.height);
 			context.fillStyle = '#ffd23f';
-			context.beginPath();
-			context.arc(box.x + box.width * 0.68, box.y + box.height * 0.32, 7, 0, Math.PI * 2);
-			context.fill();
+			dot(context, box.x + box.width * 0.68, box.y + box.height * 0.32, 7);
 			context.fillStyle = '#4cc477';
 			context.beginPath();
 			context.ellipse(
@@ -175,7 +170,7 @@
 					onclick={() => onchange({ pattern })}
 				>
 					<canvas
-						use:swatch={{ kind: 'pattern', colour: cover.colour, pattern }}
+						use:swatch={{ kind: 'pattern', colour, pattern }}
 						class="absolute inset-0 size-full"
 						aria-hidden="true"
 					></canvas>
@@ -193,7 +188,7 @@
 					onclick={() => onchange({ frame })}
 				>
 					<canvas
-						use:swatch={{ kind: 'frame', colour: cover.colour, frame }}
+						use:swatch={{ kind: 'frame', colour, frame }}
 						class="absolute inset-0 size-full"
 						aria-hidden="true"
 					></canvas>

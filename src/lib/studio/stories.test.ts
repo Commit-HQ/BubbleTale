@@ -1,6 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cover } from './cover.ts';
+import type { Mouth } from './mouth.ts';
 import type * as Stories from './stories.ts';
 
 let stories: typeof Stories;
@@ -25,12 +26,24 @@ function story(id: string, created = Date.now()): Stories.Story {
 /** A page whose picture has the page's own name, as a fresh page's does in these tests. */
 const page = (id: string) => ({ id, picture: `${id}-picture` });
 
+/** A new story "a" with these pages, each with a picture of its own: "1", "2", and so on. */
+async function started(...pages: string[]) {
+	await stories.createStory(story('a'));
+	for (const [at, id] of pages.entries()) await stories.addPage('a', page(id), jpeg(`${at + 1}`));
+}
+
 const ids = (saved: Stories.Story | undefined) => saved?.pages.map(({ id }) => id);
+
+/** What the studio does to a voice of the story "a": tells it, gives it a mouth, and takes it off its page. */
+const tell = (page: string, id: string, text: string, seconds = 1) =>
+	stories.changeVoice('a', page, id, (voice) => ({ ...voice, sound: sound(text), seconds }));
+const draw = (page: string, id: string, mouth: Mouth) =>
+	stories.changeVoice('a', page, id, (voice) => ({ ...voice, mouth }));
+const take = (page: string, id: string) => stories.changeVoice('a', page, id, () => undefined);
 
 describe('a story', () => {
 	it('keeps what was chosen for its covers: the cloth, the picture’s shape, and the stickers', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
+		await started('one');
 		const cover: Cover = {
 			colour: 'pink',
 			pattern: 'hearts',
@@ -44,8 +57,7 @@ describe('a story', () => {
 	});
 
 	it('keeps its pages in order, each with its picture’s files', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
+		await started('one');
 		const saved = await stories.addPage('a', page('two'), jpeg('2'));
 		expect(ids(saved)).toEqual(['one', 'two']);
 		expect(ids(await stories.getStory('a'))).toEqual(['one', 'two']);
@@ -56,11 +68,8 @@ describe('a story', () => {
 	});
 
 	it('puts its pages in a new order, and the first of them is the cover', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.addPage('a', page('two'), jpeg('2'));
-		await stories.addPage('a', page('three'), jpeg('3'));
-		await stories.setVoice('a', 'two', 'v', { sound: sound('hi'), seconds: 1 });
+		await started('one', 'two', 'three');
+		await tell('two', 'v', 'hi');
 		const saved = await stories.orderPages('a', ['three', 'one', 'two']);
 		expect(ids(saved)).toEqual(['three', 'one', 'two']);
 		expect(ids(await stories.getStory('a'))).toEqual(['three', 'one', 'two']);
@@ -79,9 +88,7 @@ describe('a story', () => {
 	});
 
 	it('puts a new page right after the one it follows', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.addPage('a', page('three'), jpeg('3'));
+		await started('one', 'three');
 		expect(ids(await stories.addPage('a', page('two'), jpeg('2'), 'one'))).toEqual([
 			'one',
 			'two',
@@ -98,11 +105,10 @@ describe('a story', () => {
 
 	it('takes a page’s picture again, keeping what was told and letting the mouths go', async () => {
 		const mouth = { a: { x: 0.4, y: 0.5 }, b: { x: 0.6, y: 0.5 } };
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.setVoice('a', 'one', 'hedgehog', { sound: sound('hello'), seconds: 2 });
-		await stories.setMouth('a', 'one', 'hedgehog', mouth);
-		await stories.setMouth('a', 'one', 'fox', mouth);
+		await started('one');
+		await tell('one', 'hedgehog', 'hello', 2);
+		await draw('one', 'hedgehog', mouth);
+		await draw('one', 'fox', mouth);
 		const saved = await stories.replacePicture('a', 'one', 'newer', jpeg('again'));
 		const kept = saved!.pages[0];
 		expect(kept.picture).toBe('newer');
@@ -116,53 +122,46 @@ describe('a story', () => {
 	});
 
 	it('tells a page in several voices, one after another, and tells one again', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.addPage('a', page('two'), jpeg('2'));
+		await started('one', 'two');
 		expect((await stories.getStory('a'))!.pages[0].voices).toEqual([]);
-		await stories.setVoice('a', 'one', 'hedgehog', { sound: sound('hello'), seconds: 1.5 });
-		await stories.setVoice('a', 'one', 'fox', { sound: sound('hi'), seconds: 1 });
+		await tell('one', 'hedgehog', 'hello', 1.5);
+		await tell('one', 'fox', 'hi');
 		expect(stories.voiced((await stories.getStory('a'))!)).toBe(1);
-		await stories.setVoice('a', 'one', 'hedgehog', { sound: sound('again'), seconds: 3 });
+		await tell('one', 'hedgehog', 'again', 3);
 		const told = (await stories.getStory('a'))!.pages[0];
 		expect(told.voices.map(({ id }) => id)).toEqual(['hedgehog', 'fox']);
 		expect(await told.voices[0].sound?.text()).toBe('again');
 		expect(told.voices[0].seconds).toBe(3);
 		expect(stories.toldVoices(told).map(({ id }) => id)).toEqual(['hedgehog', 'fox']);
-		await stories.removeVoice('a', 'one', 'hedgehog');
+		await take('one', 'hedgehog');
 		expect((await stories.getStory('a'))!.pages[0].voices.map(({ id }) => id)).toEqual(['fox']);
 		// A page the story doesn't have isn't told.
-		expect(
-			await stories.setVoice('a', 'gone', 'x', { sound: sound('x'), seconds: 1 })
-		).toBeUndefined();
+		expect(await tell('gone', 'x', 'x')).toBeUndefined();
 	});
 
 	it('has room for a few voices on a page, no more', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
+		await started('one');
 		for (let at = 0; at < stories.mostVoices + 2; at++) {
-			await stories.setVoice('a', 'one', `v${at}`, { sound: sound(`${at}`), seconds: 1 });
+			await tell('one', `v${at}`, `${at}`);
 		}
 		expect((await stories.getStory('a'))!.pages[0].voices).toHaveLength(stories.mostVoices);
 	});
 
-	it('draws each voice’s mouth, draws it again, and takes it away', async () => {
+	it('draws each voice’s mouth, and draws it again', async () => {
 		const mouth = { a: { x: 0.4, y: 0.5 }, b: { x: 0.6, y: 0.55 } };
 		const other = { a: { x: 0.1, y: 0.2 }, b: { x: 0.3, y: 0.2 } };
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.setVoice('a', 'one', 'hedgehog', { sound: sound('hello'), seconds: 1 });
-		await stories.setMouth('a', 'one', 'hedgehog', mouth);
+		await started('one');
+		await tell('one', 'hedgehog', 'hello');
+		await draw('one', 'hedgehog', mouth);
 		// A mouth drawn before its voice is told is a voice of its own.
-		await stories.setMouth('a', 'one', 'fox', other);
+		await draw('one', 'fox', other);
 		let voices = (await stories.getStory('a'))!.pages[0].voices;
 		expect(voices.map(({ mouth }) => mouth)).toEqual([mouth, other]);
-		await stories.setMouth('a', 'one', 'hedgehog');
-		await stories.setMouth('a', 'one', 'fox');
+		await draw('one', 'hedgehog', other);
 		voices = (await stories.getStory('a'))!.pages[0].voices;
-		// The hedgehog keeps its voice; the fox was only a mouth.
-		expect(voices.map(({ id }) => id)).toEqual(['hedgehog']);
-		expect(voices[0]).not.toHaveProperty('mouth');
+		expect(voices.map(({ mouth }) => mouth)).toEqual([other, other]);
+		// Its mouth drawn again, the hedgehog keeps what it said.
+		expect(await voices[0].sound?.text()).toBe('hello');
 	});
 
 	it('reads a page from BubbleTale 0.1, with its one voice and mouth, as its only voice', async () => {
@@ -185,15 +184,13 @@ describe('a story', () => {
 		expect(read.pages[2].voices).toEqual([{ id: 'three', mouth }]);
 		expect(stories.voiced(read)).toBe(1);
 		// Changed, it's written as it's kept now.
-		await stories.setVoice('a', 'one', 'fox', { sound: sound('hi'), seconds: 1 });
+		await tell('one', 'fox', 'hi');
 		const listed = (await stories.listStories())[0];
 		expect(listed.pages[0].voices.map(({ id }) => id)).toEqual(['one', 'fox']);
 	});
 
 	it('deletes a page with its picture’s files', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
-		await stories.addPage('a', page('two'), jpeg('2'));
+		await started('one', 'two');
 		expect(ids(await stories.deletePage('a', 'one'))).toEqual(['two']);
 		expect(await stories.getImage('one-picture')).toBeUndefined();
 		expect((await stories.getThumbs(['one-picture'])).size).toBe(0);
@@ -207,16 +204,14 @@ describe('a story', () => {
 	});
 
 	it('reads full pictures together, as for the stories’ covers', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
+		await started('one');
 		const images = await stories.getImages(['one-picture', 'missing']);
 		expect([...images.keys()]).toEqual(['one-picture']);
 		expect(await images.get('one-picture')?.text()).toBe('1');
 	});
 
 	it('goes with all its pages', async () => {
-		await stories.createStory(story('a'));
-		await stories.addPage('a', page('one'), jpeg('1'));
+		await started('one');
 		await stories.deleteStory('a');
 		expect(await stories.getStory('a')).toBeUndefined();
 		expect(await stories.getImage('one-picture')).toBeUndefined();

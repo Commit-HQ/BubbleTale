@@ -5,14 +5,15 @@
 	import { wake } from '#lib/studio/sound.ts';
 	import type { Voice } from '#lib/studio/stories.ts';
 	import type { Snippet } from 'svelte';
-	import { voiceColour } from './ui.ts';
+	import { everyFrame } from './loop.ts';
+	import { voiceColour, voiceName } from './ui.ts';
 
 	// The characters that talk on the open page, one round button each in its colour, in the order they're heard,
-	// one under another with their rows beside them, and a dashed one for someone new while there's room. Each button does three things, told apart by what the
-	// finger does: dragged, it carries the character's mouth onto the picture, where the stage shows where it would
-	// go; held still, it's the character's walkie-talkie, recording while it's held, with a ring that grows with the
-	// voice; tapped, it plays what the character said. The dashed button held still records a voice with no mouth, a
-	// narrator's. Space or Enter, held, talks from a keyboard.
+	// one under another with their rows beside them, and a dashed one for someone new while there's room. Each button
+	// does three things, told apart by what the finger does: dragged, it carries the character's mouth onto the
+	// picture, where the stage shows where it would go; held still, it's the character's walkie-talkie, recording
+	// while it's held, with a ring that grows with the voice; tapped, it plays what the character said. The dashed
+	// button held still records a voice with no mouth, a narrator's. Space or Enter, held, talks from a keyboard.
 	let {
 		voices,
 		chosen,
@@ -89,12 +90,7 @@
 
 	// The ring follows the voice every frame while a button talks.
 	$effect(() => {
-		if (talking === undefined) return;
-		let frame = requestAnimationFrame(function follow() {
-			ring = loudness();
-			frame = requestAnimationFrame(follow);
-		});
-		return () => cancelAnimationFrame(frame);
+		if (talking !== undefined) return everyFrame(() => (ring = loudness()));
 	});
 
 	function down(event: PointerEvent, key: string) {
@@ -148,7 +144,7 @@
 		if (!cancelled && at >= 0) ontap(at);
 	}
 
-	/** Focus leaving a button held with a key stops its voice, since the key's lifting goes elsewhere. */
+	/** A key let go stops its button's voice, and so does the focus leaving it, since the key then lifts elsewhere. */
 	function blur(at: number) {
 		if (keyed !== at) return;
 		keyed = undefined;
@@ -162,10 +158,7 @@
 			wake();
 			keyed = at;
 			ontalk(at);
-		} else if (!down && keyed === at) {
-			keyed = undefined;
-			onstop();
-		}
+		} else if (!down) blur(at);
 	}
 </script>
 
@@ -184,9 +177,7 @@
 					? 'opacity-30'
 					: ''}"
 				style:background-color={fresh ? undefined : voiceColour(at)}
-				aria-label={!voice
-					? t.addVoice
-					: t.voice(voice.mouth ? t.character(at + 1) : t.narrator, Boolean(voice.sound))}
+				aria-label={voice ? t.voice(voiceName(voice, at, t), Boolean(voice.sound)) : t.addVoice}
 				aria-pressed={fresh ? undefined : at === chosen}
 				disabled={recording && !now}
 				onpointerdown={(event) => down(event, voice?.id ?? 'new')}

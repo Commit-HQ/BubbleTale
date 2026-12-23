@@ -10,6 +10,7 @@
 
 import type { Cover } from './cover.ts';
 import type { Mouth } from './mouth.ts';
+import type { Picture } from './shutter.ts';
 
 /**
  * One of the characters that talk on a page: what was said, recorded while its button was held, and the line
@@ -76,7 +77,7 @@ type KeptPage = Omit<Page, 'voices'> & {
 };
 
 /** A page as it's kept now: one from 0.1 has its voice and mouth as its only voice. */
-export function pageOf(kept: KeptPage): Page {
+function pageOf(kept: KeptPage): Page {
 	const { voices, voice, seconds, mouth, ...page } = kept;
 	if (voices) return { ...page, voices };
 	if (!voice && !mouth) return { ...page, voices: [] };
@@ -163,33 +164,31 @@ async function read<T>(
 }
 
 /**
- * Changes a story in one transaction with its pictures: `change` gets the story as stored and returns it
- * changed, or undefined to change nothing, as when the story was deleted meanwhile. Resolves with the story as
- * saved.
+ * Changes a story in one transaction with its pictures: `change` gets the story as stored and returns what
+ * changes in it, or undefined to change nothing. Resolves with the story as saved, or undefined if nothing
+ * changed, as when it was deleted meanwhile.
  */
 async function changeStory(
 	id: string,
-	change: (story: Story, transaction: IDBTransaction) => Story | undefined
+	change: (story: Story, transaction: IDBTransaction) => Partial<Story> | undefined
 ): Promise<Story | undefined> {
 	const transaction = (await database()).transaction(['stories', 'images', 'thumbs'], 'readwrite');
 	const stories = transaction.objectStore('stories');
 	let saved: Story | undefined;
 	const reading = stories.get(id) as IDBRequest<Story | undefined>;
 	reading.onsuccess = () => {
-		const story = reading.result;
-		saved = story && change(storyOf(story), transaction);
-		if (saved) stories.put(saved);
+		const story = reading.result && storyOf(reading.result);
+		const changed = story && change(story, transaction);
+		if (!changed) return;
+		saved = { ...story, ...changed, updated: Date.now() };
+		stories.put(saved);
 	};
 	await done(transaction);
 	return saved;
 }
 
 /** Keeps a picture's two files, the picture and its thumbnail, in a transaction that changes their stores. */
-function putFiles(
-	transaction: IDBTransaction,
-	picture: string,
-	files: { image: Blob; thumb: Blob }
-) {
+function putFiles(transaction: IDBTransaction, picture: string, files: Picture) {
 	transaction.objectStore('images').put(files.image, picture);
 	transaction.objectStore('thumbs').put(files.thumb, picture);
 }
@@ -204,15 +203,11 @@ function deleteFiles(transaction: IDBTransaction, picture: string) {
 function changePage(
 	storyId: string,
 	pageId: string,
-	change: (page: Page, transaction: IDBTransaction) => Page | undefined
+	change: (page: Page, transaction: IDBTransaction) => Page
 ) {
-	return changeStory(storyId, (story, transaction) => {
-		const index = story.pages.findIndex((page) => page.id === pageId);
-		if (index < 0) return undefined;
-		const changed = change(story.pages[index], transaction);
-		if (!changed) return undefined;
-		const pages = story.pages.map((page, at) => (at === index ? changed : page));
-		return { ...story, pages, updated: Date.now() };
+	return changeStory(storyId, ({ pages }, transaction) => {
+		if (!pages.some(({ id }) => id === pageId)) return undefined;
+		return { pages: pages.map((page) => (page.id === pageId ? change(page, transaction) : page)) };
 	});
 }
 
@@ -248,46 +243,27 @@ export async function createStory(story: Story) {
 export function addPage(
 	storyId: string,
 	added: { id: string; picture: string },
-	files: { image: Blob; thumb: Blob },
+	files: Picture,
 	after?: string
 ) {
-	return changeStory(storyId, (story, transaction) => {
+	return changeStory(storyId, ({ pages }, transaction) => {
 		const page: Page = { id: added.id, picture: added.picture, voices: [] };
 		putFiles(transaction, page.picture, files);
-		const at = after === undefined ? -1 : story.pages.findIndex(({ id }) => id === after);
-		const pages =
-			at < 0
-				? [...story.pages, page]
-				: [...story.pages.slice(0, at + 1), page, ...story.pages.slice(at + 1)];
-		return { ...story, pages, updated: Date.now() };
+		const at = pages.findIndex(({ id }) => id === after);
+		if (at < 0) return { pages: [...pages, page] };
+		return { pages: [...pages.slice(0, at + 1), page, ...pages.slice(at + 1)] };
 	});
 }
 
 /** Gives a page a new picture, keeping its voices, and deletes the old picture's files. The mouths drawn on the
  * old picture go with it, and so does a voice that was only a mouth. */
-export function replacePicture(
-	storyId: string,
-	pageId: string,
-	picture: string,
-	files: { image: Blob; thumb: Blob }
-) {
+export function replacePicture(storyId: string, pageId: string, picture: string, files: Picture) {
 	return changePage(storyId, pageId, (page, transaction) => {
 		deleteFiles(transaction, page.picture);
 		putFiles(transaction, picture, files);
 		return { ...page, picture, voices: retakenVoices(page) };
 	});
 }
-
-/** A voice given what was said, in place of what it had. */
-export const toldAs =
-	(told: { sound: Blob; seconds: number }) =>
-	(voice: Voice): Voice => ({ ...voice, sound: told.sound, seconds: told.seconds });
-
-/** A voice given a mouth, in place of the one it had, or none; a voice that was only a mouth goes with it. */
-export const mouthedAs =
-	(mouth?: Mouth) =>
-	({ mouth: _, ...voice }: Voice): Voice | undefined =>
-		mouth ? { ...voice, mouth } : voice.sound ? voice : undefined;
 
 /** A page's voices for a new picture: those told, without the mouths drawn on the old one. */
 export const retakenVoices = (page: Pick<Page, 'voices'>): Voice[] =>
@@ -306,36 +282,9 @@ export function changeVoice(
 	}));
 }
 
-/** Gives a voice of a page what was said, in place of what it had, or tells a new voice after the others. */
-export function setVoice(
-	storyId: string,
-	pageId: string,
-	voiceId: string,
-	told: { sound: Blob; seconds: number }
-) {
-	return changeVoice(storyId, pageId, voiceId, toldAs(told));
-}
-
-/** Draws the mouth of a page's voice, in place of the one it had, or takes it away with none. A voice that was
- * only a mouth goes with it. */
-export function setMouth(storyId: string, pageId: string, voiceId: string, mouth?: Mouth) {
-	return changeVoice(storyId, pageId, voiceId, mouthedAs(mouth));
-}
-
-/** Takes a voice out of a page, with its mouth. */
-export function removeVoice(storyId: string, pageId: string, voiceId: string) {
-	return changeVoice(storyId, pageId, voiceId, () => undefined);
-}
-
 /** Gives a story's covers what was chosen: the cloth's colour and pattern, the picture's shape, and the stickers. */
 export function setCover(storyId: string, cover: Cover) {
-	const { colour, pattern, frame, stickers } = cover;
-	return changeStory(storyId, (story) => ({
-		...story,
-		// Copies, since what the studio passes may be its state, which IndexedDB can't keep.
-		cover: { colour, pattern, frame, stickers: stickers.map((sticker) => ({ ...sticker })) },
-		updated: Date.now()
-	}));
+	return changeStory(storyId, () => ({ cover }));
 }
 
 /**
@@ -343,40 +292,34 @@ export function setCover(storyId: string, cover: Cover) {
  * the order was being written, stays after them. Whichever page is first is the front cover.
  */
 export function orderPages(storyId: string, order: string[]) {
-	return changeStory(storyId, (story) => {
+	return changeStory(storyId, ({ pages }) => {
 		const named = new Set(order);
-		const byId = new Map(story.pages.map((page) => [page.id, page]));
-		const pages = [
+		const byId = new Map(pages.map((page) => [page.id, page]));
+		const ordered = [
 			...order.flatMap((id) => byId.get(id) ?? []),
-			...story.pages.filter(({ id }) => !named.has(id))
+			...pages.filter(({ id }) => !named.has(id))
 		];
-		if (pages.every((page, index) => page === story.pages[index])) return undefined;
-		return { ...story, pages, updated: Date.now() };
+		return ordered.some((page, index) => page !== pages[index]) ? { pages: ordered } : undefined;
 	});
 }
 
 /** Takes a page out of a story and deletes its picture's files. */
 export function deletePage(storyId: string, pageId: string) {
-	return changeStory(storyId, (story, transaction) => {
-		const page = story.pages.find(({ id }) => id === pageId);
-		if (!page) return undefined;
-		deleteFiles(transaction, page.picture);
-		return { ...story, pages: story.pages.filter(({ id }) => id !== pageId), updated: Date.now() };
+	return changeStory(storyId, ({ pages }, transaction) => {
+		const gone = pages.find(({ id }) => id === pageId);
+		if (!gone) return undefined;
+		deleteFiles(transaction, gone.picture);
+		return { pages: pages.filter((page) => page !== gone) };
 	});
 }
 
 /** Deletes a story with all its pages. */
 export async function deleteStory(id: string) {
-	const transaction = (await database()).transaction(['stories', 'images', 'thumbs'], 'readwrite');
-	const stories = transaction.objectStore('stories');
-	const reading = stories.get(id) as IDBRequest<Story | undefined>;
-	reading.onsuccess = () => {
-		for (const page of reading.result?.pages ?? []) {
-			deleteFiles(transaction, page.picture);
-		}
-		stories.delete(id);
-	};
-	await done(transaction);
+	await changeStory(id, ({ pages }, transaction) => {
+		for (const { picture } of pages) deleteFiles(transaction, picture);
+		transaction.objectStore('stories').delete(id);
+		return undefined;
+	});
 }
 
 /** A picture, full size, as JPEG. */

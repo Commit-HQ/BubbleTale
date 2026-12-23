@@ -1,5 +1,8 @@
-// Class names shared by the app's screens. The studio is a dark room with big round buttons, sized for small
-// fingers; the stories' page has the site's light glass.
+// Class names shared by the app's screens, and the colours and names of a page's voices. The studio is a dark room
+// with big round buttons, sized for small fingers; the stories' page has the site's light glass.
+
+import type { Messages } from '#lib/i18n/index.ts';
+import type { Voice } from '#lib/studio/stories.ts';
 
 const round =
 	'grid shrink-0 place-items-center rounded-full bg-white/12 text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-90 disabled:pointer-events-none disabled:opacity-30 aria-pressed:bg-sky aria-pressed:text-night aria-pressed:ring-sky motion-reduce:active:scale-100';
@@ -17,6 +20,10 @@ export const pillButton =
 /** The way on in the dark: a white pill, such as for trying again or reading on. */
 export const brightButton =
 	'inline-flex min-h-12 items-center rounded-full bg-white px-6 font-display text-lg font-semibold text-night';
+
+/** A quieter way out beside it, in words alone. */
+export const quietButton =
+	'inline-flex min-h-12 items-center rounded-full px-5 font-semibold text-white/80 hover:bg-white/10';
 
 /** The main action on a light page: an ink pill. */
 export const inkButton =
@@ -38,7 +45,11 @@ export const modal =
  * The colours of a page's voices, the characters that talk on it, in order: yellow, then sky, pink, and mint,
  * from the logo. A voice's button and its mouth's line have its colour.
  */
-export const voiceColours = ['#ffc54d', '#3fb8ff', '#ff6fb1', '#5fd8b0'];
+const voiceColours = ['#ffc54d', '#3fb8ff', '#ff6fb1', '#5fd8b0'];
 
 /** The colour of the voice at `at` of a page's voices. */
 export const voiceColour = (at: number) => voiceColours[at % voiceColours.length];
+
+/** The name of the voice at `at`: a character's by its place, or the narrator's for one with no mouth. */
+export const voiceName = (voice: Voice, at: number, t: Messages['app']['studio']) =>
+	voice.mouth ? t.character(at + 1) : t.narrator;

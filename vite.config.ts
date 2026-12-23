@@ -93,9 +93,9 @@ export default defineConfig({
 	build: {
 		// Emit every asset as a hashed file instead of a data: URI, so the CSP can stay 'self'-only.
 		assetsInlineLimit: 0,
-		// three.js is one chunk of about 750 kB (185 kB compressed), loaded only when a story is read as a book
+		// three.js is one chunk of about 530 kB (130 kB compressed), loaded only when a story is read as a book
 		// (docs/adr/0002-pages-that-turn.md); every other chunk stays far below this.
-		chunkSizeWarningLimit: 800
+		chunkSizeWarningLimit: 600
 	},
 	worker: {
 		format: 'es'

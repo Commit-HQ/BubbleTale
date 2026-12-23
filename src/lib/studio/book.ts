@@ -54,12 +54,11 @@ export function sheetsFor(count: number, layout: Layout): Sheet[] {
 		index: at + 1
 	}));
 	if (layout === 'single') {
-		if (count === 1) return [{ kind: 'cover' }, { kind: 'back' }];
-		const sheets: Sheet[] = [{ kind: 'cover' }, { kind: 'endpaper' }];
-		inside.forEach((page, at) =>
-			sheets.push(page, at < inside.length - 1 ? { kind: 'blank' } : { kind: 'back' })
-		);
-		return sheets;
+		return [
+			{ kind: 'cover' },
+			...inside.flatMap((page, at): Sheet[] => [{ kind: at ? 'blank' : 'endpaper' }, page]),
+			{ kind: 'back' }
+		];
 	}
 	const sheets: Sheet[] = [{ kind: 'cover' }, { kind: 'endpaper' }, ...inside];
 	if (sheets.length % 2 === 0) sheets.push({ kind: 'endpaper' });
@@ -84,11 +83,11 @@ export function sheetOf(sheets: Sheet[], index: number) {
 
 /** Whether the pages in view are the book's last ones, so there's nothing left to turn to. */
 export function atEnd(visible: number[], count: number) {
-	return count > 0 && visible.includes(count - 1);
+	return visible.includes(count - 1);
 }
 
 /** The longest side a talking page is drawn at for the book: sharp on a tablet, light to draw every frame. */
-export const talkingLong = 1024;
+const talkingLong = 1024;
 
 /** The size a talking page is drawn at, in the story's shape, no longer than `talkingLong`. */
 export function talkingSize(story: Size): Size {

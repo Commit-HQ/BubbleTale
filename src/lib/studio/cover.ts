@@ -6,13 +6,14 @@
 // book's cloth is.
 //
 // The drawing works on the page and in a worker. What needs the page's fonts, the back cover's words, is drawn
-// on the page (renderBacks), and a worker gets it as a picture.
+// on the page (renderBack), and a worker gets it as a picture.
 
 import { decode } from './decode.ts';
 import { coverCrop, type Context, type Rect, type Size } from './geometry.ts';
 import { drawTalking, type Mouth } from './mouth.ts';
 import {
 	circle,
+	dot,
 	drawStickers,
 	heartPath,
 	heartShape,
@@ -20,7 +21,7 @@ import {
 	stickersIn,
 	type Sticker
 } from './stickers.ts';
-import { getImage, type Page, type Story } from './stories.ts';
+import { getImage, type Story } from './stories.ts';
 
 export const coverColours = [
 	'red',
@@ -69,7 +70,7 @@ export type Cover = {
 
 /** Each colour of cloth: the board, its shade at the edges, the pattern printed on it, the words on the back
  * cover, and the endpapers' paper. A gold or silver cloth shines like foil. */
-export type Cloth = {
+type Cloth = {
 	board: string;
 	dark: string;
 	light: string;
@@ -109,11 +110,10 @@ export const cloths: Record<CoverColour, Cloth> = {
 export type BackWords = { end: string; day: string; name: string };
 
 /** The font the back cover's words are in, the app's own. */
-export const coverFont = '"Baloo 2", "Baloo 2 Fallback", ui-rounded, sans-serif';
+const coverFont = '"Baloo 2", "Baloo 2 Fallback", ui-rounded, sans-serif';
 
-/** Which edge of a cover is by the spine: the front cover's left, the back cover's right as a closed book shows
- * it, or its left where a book shows one page at a time and every page hangs from the left. */
-export type Spine = 'left' | 'right';
+/** Which edge of a cover is by the spine: the front cover's left, and the back cover's right. */
+type Spine = 'left' | 'right';
 
 /** A number from a story's ID, so its cover's colour and its pattern's little turns are the same every time. */
 export function hash(text: string) {
@@ -242,9 +242,7 @@ function motif(
 	if (pattern === 'flowers') {
 		// The flower's middle shows the board through, so it reads as a flower at any size.
 		context.globalCompositeOperation = 'destination-out';
-		context.beginPath();
-		context.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-		context.fill();
+		dot(context, 0, 0, r * 0.2);
 	}
 	context.restore();
 }
@@ -307,15 +305,15 @@ export function drawPattern(
 		shapes.globalAlpha = 0.55;
 		for (let y = 0; y < height; y += step) shapes.fillRect(0, y, width, step / 2);
 		for (let x = 0; x < width; x += step) shapes.fillRect(x, 0, step / 2, height);
-	}
-	const rowStep = step * 0.866;
-	const motifs = pattern !== 'stripes' && pattern !== 'checks';
-	for (let row = 0, y = -rowStep / 2; motifs && y < height + step; row++, y += rowStep) {
-		const offset = row % 2 ? step / 2 : 0;
-		for (let x = -step + offset; x < width + step; x += step) {
-			const turn = (next() - 0.5) * 0.7;
-			const size = step * (0.5 + next() * 0.14);
-			motif(shapes, pattern, x, y, size, turn);
+	} else {
+		const rowStep = step * 0.866;
+		for (let row = 0, y = -rowStep / 2; y < height + step; row++, y += rowStep) {
+			const offset = row % 2 ? step / 2 : 0;
+			for (let x = -step + offset; x < width + step; x += step) {
+				const turn = (next() - 0.5) * 0.7;
+				const size = step * (0.5 + next() * 0.14);
+				motif(shapes, pattern, x, y, size, turn);
+			}
 		}
 	}
 	context.save();
@@ -328,7 +326,7 @@ export function drawPattern(
  * A cloth-bound board: its colour and pattern, the weave of the cloth, the groove of the hinge by the spine,
  * the board's edges in shade, and the light of the room falling on it, its spine on the side given.
  */
-export function drawBoard(
+function drawBoard(
 	context: Context,
 	size: Size,
 	cover: Pick<Cover, 'colour' | 'pattern'>,
@@ -408,30 +406,45 @@ export function drawBoard(
 	context.restore();
 }
 
+/** The paper that pictures are pasted on a cover with, a warm white. */
+const paper = '#fffdf7';
+
+/** How much of the paper shows round the front cover's picture, and round the back cover's mosaic. */
+const paperEdge = ({ width, height }: Size) => Math.min(width, height) * 0.02;
+
+/** Has what's drawn next cast the paper's shade on the board. */
+function shadePaper(context: Context, edge: number) {
+	context.shadowColor = 'rgb(0 0 0 / 0.38)';
+	context.shadowBlur = edge * 2;
+	context.shadowOffsetY = edge * 0.6;
+}
+
+/** The paper under a picture in `box` cut to `frame`, `edge` larger all round, leaving the shape as the path. */
+export function drawPaper(context: Context, box: Rect, frame: CoverFrame, edge: number) {
+	context.fillStyle = paper;
+	context.strokeStyle = paper;
+	context.lineWidth = edge * 2;
+	context.lineJoin = frame === 'rect' ? 'miter' : 'round';
+	context.beginPath();
+	framePath(context, box, frame);
+	context.fill();
+	context.stroke();
+}
+
 /**
  * The front cover without its picture: the board, and the white edge of the paper the picture is on, cut a
  * little larger than the picture's shape.
  */
-export function drawFrontBoard(
+function drawFrontBoard(
 	context: Context,
 	size: Size,
 	cover: Pick<Cover, 'colour' | 'pattern' | 'frame'>
 ) {
 	drawBoard(context, size, cover, 'left');
-	const box = pictureBox(size);
-	const margin = Math.min(size.width, size.height) * 0.02;
+	const edge = paperEdge(size);
 	context.save();
-	context.shadowColor = 'rgb(0 0 0 / 0.38)';
-	context.shadowBlur = margin * 2;
-	context.shadowOffsetY = margin * 0.6;
-	context.fillStyle = '#fffdf7';
-	context.strokeStyle = '#fffdf7';
-	context.lineWidth = margin * 2;
-	context.lineJoin = cover.frame === 'rect' ? 'miter' : 'round';
-	context.beginPath();
-	framePath(context, box, cover.frame);
-	context.fill();
-	context.stroke();
+	shadePaper(context, edge);
+	drawPaper(context, pictureBox(size), cover.frame, edge);
 	context.restore();
 }
 
@@ -449,7 +462,7 @@ export type Front<Picture = CanvasImageSource> = {
  * The front cover: `front`, a front cover without its picture (frontOf), with the picture on it, cut to its
  * shape, its mouth open `open`, and the stickers over it. The mouth's jaw stays on the picture.
  */
-export function drawFront(
+function drawFront(
 	context: Context,
 	size: Size,
 	front: Front,
@@ -470,15 +483,15 @@ export function drawFront(
 
 /**
  * A page as the studio, the book, and the video show it: the front cover's picture on its board, `front`, or any
- * other page's picture filling `size`, its mouth open `open`.
+ * other page's picture filling `size`, its mouth, if it has one, open `open`.
  */
 export function drawPage(
 	context: Context,
 	size: Size,
 	front: Front | undefined,
 	picture: CanvasImageSource,
-	mouth: Mouth | undefined,
-	open: number
+	mouth?: Mouth,
+	open = 0
 ) {
 	if (front) drawFront(context, size, front, picture, mouth, open);
 	else drawTalking(context, picture, { x: 0, y: 0, ...size }, mouth, open);
@@ -494,27 +507,25 @@ export function drawEndpaper(context: Context, size: Size, cover: Cover) {
 	context.restore();
 }
 
+/** How many pictures the back cover's mosaic shows at most. */
+const mostTiles = 30;
+
 /** The pages the back cover's mosaic shows: every page of the story, the cover too, or, for a story longer than
- * `most`, that many spread evenly through it, from the first to the last. */
-export function backPages<T>(pages: T[], most = 30): T[] {
-	if (pages.length <= most) return pages;
+ * `mostTiles`, that many spread evenly through it, from the first to the last. */
+export function backPages<T>(pages: T[]): T[] {
+	if (pages.length <= mostTiles) return pages;
 	return Array.from(
-		{ length: most },
-		(_, index) => pages[Math.round((index * (pages.length - 1)) / (most - 1))]
+		{ length: mostTiles },
+		(_, index) => pages[Math.round((index * (pages.length - 1)) / (mostTiles - 1))]
 	);
 }
 
 /**
  * Where the back cover's mosaic lies: as large as the front cover's picture, the same way off the hinge by the
- * spine, and higher, leaving room under it for the day and the app's name.
+ * spine, which is on the right, and higher, leaving room under it for the day and the app's name.
  */
-export function mosaicBox({ width, height }: Size, spine: Spine): Rect {
-	return {
-		x: width * (spine === 'right' ? 0.09 : 0.15),
-		y: height * 0.07,
-		width: width * 0.76,
-		height: height * 0.74
-	};
+export function mosaicBox({ width, height }: Size): Rect {
+	return { x: width * 0.09, y: height * 0.07, width: width * 0.76, height: height * 0.74 };
 }
 
 /**
@@ -565,37 +576,32 @@ export function mosaic(count: number, area: Rect, aspect: number, seed: number):
 	return tiles;
 }
 
-/** The back cover's mosaic, its spine on the side given: where it lies, and its tiles, with grout between them. */
-export function backLayout(size: Size, count: number, seed: number, spine: Spine) {
-	const box = mosaicBox(size, spine);
-	const margin = Math.min(size.width, size.height) * 0.02;
-	const grout = Math.max(2, margin * 0.45);
-	const tiles = mosaic(count, box, size.height / size.width, seed).map((tile) => ({
+/** The tiles of the back cover's mosaic, with grout between them. */
+export function backLayout(size: Size, count: number, seed: number) {
+	const grout = Math.max(2, paperEdge(size) * 0.45);
+	return mosaic(count, mosaicBox(size), size.height / size.width, seed).map((tile) => ({
 		x: tile.x + grout / 2,
 		y: tile.y + grout / 2,
 		width: Math.max(1, tile.width - grout),
 		height: Math.max(1, tile.height - grout)
 	}));
-	return { box, tiles };
 }
 
 /** The back cover under its pictures: the board, and the paper the mosaic is laid on, a little larger than it. */
-export function drawBackBoard(context: Context, size: Size, cover: Cover, spine: Spine) {
-	drawBoard(context, size, cover, spine);
-	const box = mosaicBox(size, spine);
-	const margin = Math.min(size.width, size.height) * 0.02;
+function drawBackBoard(context: Context, size: Size, cover: Cover) {
+	drawBoard(context, size, cover, 'right');
+	const box = mosaicBox(size);
+	const edge = paperEdge(size);
 	context.save();
-	context.shadowColor = 'rgb(0 0 0 / 0.38)';
-	context.shadowBlur = margin * 2;
-	context.shadowOffsetY = margin * 0.6;
-	context.fillStyle = '#fffdf7';
-	context.fillRect(box.x - margin, box.y - margin, box.width + margin * 2, box.height + margin * 2);
+	shadePaper(context, edge);
+	context.fillStyle = paper;
+	context.fillRect(box.x - edge, box.y - edge, box.width + edge * 2, box.height + edge * 2);
 	context.restore();
 }
 
-/** One of the mosaic's tiles: the middle of `picture`, `size` large, in the tile's shape. */
-export function drawTile(context: Context, tile: Rect, picture: CanvasImageSource, size: Size) {
-	const crop = coverCrop(size, tile);
+/** One of the mosaic's tiles: the middle of `picture`, in the tile's shape. */
+function drawTile(context: Context, tile: Rect, picture: ImageBitmap) {
+	const crop = coverCrop(picture, tile);
 	context.drawImage(
 		picture,
 		crop.x,
@@ -614,16 +620,10 @@ export function drawTile(context: Context, tile: Rect, picture: CanvasImageSourc
  * turned, in the cloth's colour with a dark edge and a white one round it, so it reads over any picture; and on
  * the board under the mosaic, the day the story was started and the app's name, as a publisher's.
  */
-export function drawBackWords(
-	context: Context,
-	size: Size,
-	cover: Cover,
-	words: BackWords,
-	spine: Spine
-) {
+function drawBackWords(context: Context, size: Size, cover: Cover, words: BackWords) {
 	const { width, height } = size;
 	const cloth = cloths[cover.colour];
-	const box = mosaicBox(size, spine);
+	const box = mosaicBox(size);
 	const middle = box.x + box.width / 2;
 	const end = words.end.toLocaleUpperCase();
 
@@ -647,7 +647,7 @@ export function drawBackWords(
 	context.shadowColor = 'rgb(0 0 0 / 0.4)';
 	context.shadowBlur = big * 0.14;
 	context.shadowOffsetY = big * 0.05;
-	context.strokeStyle = '#fffdf7';
+	context.strokeStyle = paper;
 	context.lineWidth = big * 0.3;
 	context.strokeText(end, 0, baseline);
 	context.shadowColor = 'transparent';
@@ -677,9 +677,8 @@ export function drawBackWords(
 	context.restore();
 }
 
-/** A canvas off the page where the browser has one, which a worker can draw on too, or one made by the page. */
-export function makeCanvas({ width, height }: Size): OffscreenCanvas | HTMLCanvasElement {
-	if (typeof OffscreenCanvas === 'function') return new OffscreenCanvas(width, height);
+/** A canvas made by the page, `size` large. */
+export function pageCanvas({ width, height }: Size) {
 	const canvas = document.createElement('canvas');
 	canvas.width = width;
 	canvas.height = height;
@@ -687,6 +686,13 @@ export function makeCanvas({ width, height }: Size): OffscreenCanvas | HTMLCanva
 }
 
 type Canvas = OffscreenCanvas | HTMLCanvasElement;
+
+/** A canvas off the page where the browser has one, which a worker can draw on too, or one made by the page. */
+export function makeCanvas(size: Size): Canvas {
+	if (typeof OffscreenCanvas !== 'function') return pageCanvas(size);
+	return new OffscreenCanvas(size.width, size.height);
+}
+
 const boards = new Map<string, Canvas>();
 const layers = new Map<string, Canvas>();
 
@@ -730,42 +736,32 @@ export function frontOf(size: Size, cover: Cover): Front<Canvas> {
 }
 
 /**
- * The back cover of `story` at `size`, with its spine on each side asked for, on canvases of the page's: the
- * board, the mosaic of the story's pictures, and the words over it in the app's font, which is loaded first.
- * `images` are the story's pictures, where they've been read already. The pictures are read one at a time and
- * laid on every canvas before the next, so a long story's pictures aren't all held at once. Browser-only.
+ * The back cover of `story` at `size`, on a canvas of the page's: the board, the mosaic of the story's pictures,
+ * and the words over it in the app's font, which is loaded first. The pictures are read with `load`, one at a
+ * time, each laid on the canvas before the next, so a long story's pictures aren't all held at once. Browser-only.
  */
-export async function renderBacks(
+export async function renderBack(
 	story: Pick<Story, 'id' | 'cover' | 'pages'>,
 	words: BackWords,
 	size: Size,
-	spines: Spine[],
-	images?: Map<string, Blob>
+	load: (picture: string) => Promise<Blob | undefined> = getImage
 ) {
 	const cover = coverOf(story);
-	const seed = hash(story.id);
-	const shown: Page[] = backPages(story.pages);
+	const shown = backPages(story.pages);
 	const fonts = document.fonts
 		?.load(`800 100px ${coverFont}`, `${words.end.toLocaleUpperCase()}${words.day}${words.name}`)
 		.catch(() => undefined);
-	const backs = spines.map((spine) => {
-		const canvas = document.createElement('canvas');
-		canvas.width = Math.round(size.width);
-		canvas.height = Math.round(size.height);
-		const context = canvas.getContext('2d')!;
-		drawBackBoard(context, size, cover, spine);
-		return { canvas, context, spine, ...backLayout(size, shown.length, seed, spine) };
-	});
+	const canvas = pageCanvas(size);
+	const context = canvas.getContext('2d')!;
+	drawBackBoard(context, size, cover);
+	const tiles = backLayout(size, shown.length, hash(story.id));
 	for (const [index, { picture }] of shown.entries()) {
-		const image = images?.get(picture);
-		const bitmap = image
-			? await createImageBitmap(image).catch(() => null)
-			: await decode(getImage, picture);
+		const bitmap = await decode(load, picture);
 		if (!bitmap) continue;
-		for (const { context, tiles } of backs) drawTile(context, tiles[index], bitmap, bitmap);
+		drawTile(context, tiles[index], bitmap);
 		bitmap.close();
 	}
 	await fonts;
-	for (const { context, spine } of backs) drawBackWords(context, size, cover, words, spine);
-	return backs.map(({ canvas }) => canvas);
+	drawBackWords(context, size, cover, words);
+	return canvas;
 }

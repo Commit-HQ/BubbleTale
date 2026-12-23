@@ -11,7 +11,7 @@
 	import { appPath, privacyPath } from '#lib/paths.ts';
 	import { aboutUrl } from '#lib/project.ts';
 	import { deleteStory, getImages, listStories, type Story } from '#lib/studio/stories.ts';
-	import { loadSettings } from '#lib/studio/settings.ts';
+	import { loadSettings, recall, remember } from '#lib/studio/settings.ts';
 	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -26,9 +26,8 @@
 	type Card = { story: Story; cover: string | undefined };
 	let cards = $state<Card[]>();
 	let unavailable = $state(false);
-	/** The story about to be deleted, and whether a grown-up guards deleting, so its question asks the sum. */
+	/** The story about to be deleted. */
 	let removing = $state<Card>();
-	let guarded = $state(false);
 	let tip = $state(false);
 	let settings = $state(false);
 
@@ -52,21 +51,13 @@
 				cards = [];
 			}
 		})();
-		try {
-			tip = addsFromShareMenu() && localStorage.getItem(tipKey) === null;
-		} catch {
-			tip = false;
-		}
+		tip = addsFromShareMenu() && recall(tipKey) === null;
 		return () => covers.forEach((cover) => URL.revokeObjectURL(cover));
 	});
 
 	function hideTip() {
 		tip = false;
-		try {
-			localStorage.setItem(tipKey, 'hidden');
-		} catch {
-			// It shows again next time.
-		}
+		remember(tipKey, 'hidden');
 	}
 
 	async function remove(card: Card) {
@@ -161,10 +152,7 @@
 					story={card.story}
 					cover={card.cover}
 					locale={data.locale}
-					onremove={() => {
-						guarded = loadSettings().guard;
-						removing = card;
-					}}
+					onremove={() => (removing = card)}
 				/>
 			{/each}
 		</ul>
@@ -188,6 +176,8 @@
 
 {#if removing}
 	{@const card = removing}
+	<!-- Where a grown-up guards deleting, the question asks the sum first. -->
+	{@const guarded = loadSettings().guard}
 	<ConfirmDialog
 		title={t.app.stories.removeTitle}
 		copy={t.app.stories.removeCopy}

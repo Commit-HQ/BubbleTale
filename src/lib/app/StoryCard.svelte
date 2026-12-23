@@ -7,8 +7,7 @@
 
 	// A story on the stories' page: its book's front cover, the first page's picture on the board in its colour
 	// and pattern, standing on the card like a book on a shelf; how many pages it has and how many are told, and
-	// when it was made. The card opens the story to go on with it; the green
-	// button reads it as a book.
+	// when it was made. The card opens the story to go on with it; the green button reads it as a book.
 	let {
 		story,
 		cover,

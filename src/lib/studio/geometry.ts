@@ -57,12 +57,10 @@ export function coverCrop(source: Size, target: Size): Rect {
 	return { x: 0, y: (source.height - height) / 2, width: source.width, height };
 }
 
-/** The largest box of `shape`'s shape that fits in `space`, centred in it. */
-export function fit(space: Size, shape: Size): Rect {
+/** The largest box of `shape`'s shape that fits in `space`. */
+export function fit(space: Size, shape: Size): Size {
 	const scale = Math.min(space.width / shape.width, space.height / shape.height);
-	const width = shape.width * scale;
-	const height = shape.height * scale;
-	return { x: (space.width - width) / 2, y: (space.height - height) / 2, width, height };
+	return { width: shape.width * scale, height: shape.height * scale };
 }
 
 /** A thumbnail's size for pictures of `story`'s size. */

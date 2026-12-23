@@ -43,8 +43,7 @@ export function voicesAlong(page: Pick<Page, 'voices'>) {
 export type Turn = {
 	/** The front cover, one of the story's other pages, or the back cover, which has no page of its own. */
 	kind: 'cover' | 'page' | 'back';
-	/** The page's ID, and its picture's; the back cover's are "back" and empty. */
-	id: string;
+	/** Its picture's ID, which is empty for the back cover. */
 	picture: string;
 	start: number;
 	frames: number;
@@ -57,18 +56,17 @@ export type Turn = {
  * The pages in the order the video shows them, the front cover first and the back cover last, each with when
  * it starts, how many frames it lasts, and how many of those it turns in.
  */
-export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps = videoFps): Turn[] {
+export function timeline(pages: Pick<Page, 'picture' | 'voices'>[]): Turn[] {
 	let frame = 0;
-	const turning = Math.round(pageTurn * fps);
+	const turning = Math.round(pageTurn * videoFps);
 	const turns: Turn[] = pages.map((page, index) => {
 		const { starts, seconds } = voicesAlong(page);
-		const frames = Math.max(1, Math.round(seconds * fps)) + turning;
+		const frames = Math.max(1, Math.round(seconds * videoFps)) + turning;
 		const kind = index === 0 ? 'cover' : 'page';
 		const turn = {
 			kind,
-			id: page.id,
 			picture: page.picture,
-			start: frame / fps,
+			start: frame / videoFps,
 			frames,
 			turning,
 			voices: starts
@@ -79,10 +77,9 @@ export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps =
 	if (turns.length) {
 		turns.push({
 			kind: 'back',
-			id: 'back',
 			picture: '',
-			start: frame / fps,
-			frames: Math.round(silentPage * fps),
+			start: frame / videoFps,
+			frames: Math.round(silentPage * videoFps),
 			turning: 0,
 			voices: []
 		});
@@ -91,6 +88,6 @@ export function timeline(pages: Pick<Page, 'id' | 'picture' | 'voices'>[], fps =
 }
 
 /** How long a story's video lasts, in seconds. */
-export function lengthOf(turns: Turn[], fps = videoFps) {
-	return turns.reduce((sum, turn) => sum + turn.frames, 0) / fps;
+export function lengthOf(turns: Turn[]) {
+	return turns.reduce((sum, turn) => sum + turn.frames, 0) / videoFps;
 }
