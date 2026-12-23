@@ -2,6 +2,18 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.4.5 (2026-12-23)
+
+Fixes, and a book that opens sooner.
+
+- Opening a story shows its page at once. In 0.4.4 its place stayed empty until the camera had been opened.
+- The camera stays off when a story is opened, until a new page is wanted. Before, it was switched on for a moment each time. A browser that asks for permission every time now asks for the microphone when a character is first held.
+- The book stays on the screen while it slides to the middle and back. Before, it disappeared for almost half a second.
+- Deleting a character always deletes the one the question is about. Before, it could delete the one just told instead, when its voice was still being made ready as the question opened.
+- Where a browser can't encode the video and records it instead, the mouths move in it. Before, they stayed shut.
+- The book opens sooner, a long one above all, and loads a quarter less code.
+- While a mouth talks in the book, the page does about half the work it did.
+
 ## 0.4.4 (2026-12-07)
 
 A tidy-up of the studio's code, with less work done while nothing changes.
