@@ -7,7 +7,8 @@ import {
 	hash,
 	mosaic,
 	mosaicBox,
-	pictureBox
+	pictureBox,
+	pictureOn
 } from './cover.ts';
 import {
 	addSticker,
@@ -119,10 +120,14 @@ it('finds the sticker under a finger, the top one first, and moves it on top, st
 });
 
 it('pastes the front cover’s picture in the story’s shape, off the hinge', () => {
-	const box = pictureBox({ width: 1280, height: 720 });
+	const size = { width: 1280, height: 720 };
+	const box = pictureBox(size);
 	expect(box.width / box.height).toBeCloseTo(1280 / 720);
 	expect(box.x).toBeGreaterThan(1280 - box.x - box.width);
 	expect(box.y + box.height).toBeLessThan(720);
+	// Any other page is its picture.
+	expect(pictureOn(size, true)).toEqual(box);
+	expect(pictureOn(size, false)).toEqual({ x: 0, y: 0, ...size });
 });
 
 it('shows every page on the back cover, the cover too, and no more than fit', () => {

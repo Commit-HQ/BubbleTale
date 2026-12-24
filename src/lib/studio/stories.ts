@@ -55,9 +55,6 @@ export type Story = {
 	cover?: Partial<Cover>;
 };
 
-/** How many characters can talk on one page: enough for a conversation, few enough to tell apart. */
-export const mostVoices = 4;
-
 /** A page's voices that have been told, in the order they're heard. */
 export const toldVoices = (page: Pick<Page, 'voices'>) =>
 	page.voices.filter((voice): voice is Told => Boolean(voice.sound && voice.seconds));
@@ -103,7 +100,7 @@ export function withVoice(
 ): Voice[] {
 	const at = voices.findIndex((voice) => voice.id === id);
 	const changed = change(at < 0 ? { id } : voices[at]);
-	if (at < 0) return changed && voices.length < mostVoices ? [...voices, changed] : voices;
+	if (at < 0) return changed ? [...voices, changed] : voices;
 	if (!changed) return voices.filter((voice) => voice.id !== id);
 	return voices.map((voice, index) => (index === at ? changed : voice));
 }

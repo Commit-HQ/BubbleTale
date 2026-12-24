@@ -11,8 +11,8 @@
 
 	// The story's pages in a row, in the order they're read: each its thumbnail and number, with a yellow
 	// microphone once it's told, with how many characters talk where it's more than one, and a smile once it has a
-	// mouth. The first is the front cover, on its board's colour, with a book instead of a number. A tap opens a
-	// page; the last tile takes a new one.
+	// mouth, where there's room for one. The first is the front cover, on its board's colour, with a book instead of a
+	// number. A tap opens a page.
 	//
 	// A page can be dragged to another place, as a picture can in BubbleCam's strip: at once with a mouse, and
 	// after a finger has rested on it a moment, since a finger that moves at once scrolls the strip. The page
@@ -21,38 +21,40 @@
 	let {
 		pages,
 		index,
-		live,
+		tile,
 		shape,
 		cover,
 		t,
 		movable,
 		onselect,
-		onnew,
 		onmove,
 		onmoved
 	}: {
 		pages: PageView[];
-		/** The open page, and whether the camera is taking a new one instead. */
+		/** The open page. */
 		index: number;
-		live: boolean;
+		/** How high the thumbnails are, in pixels. */
+		tile: number;
 		shape: Size | undefined;
 		cover: Cover | undefined;
 		t: Messages['app']['studio'];
 		/** Whether pages can be dragged to another place now. */
 		movable: boolean;
 		onselect: (index: number) => void;
-		onnew: () => void;
 		/** Called as a dragged page takes another place, and once when it has been put down. */
 		onmove: (from: number, to: number) => void;
 		onmoved: () => void;
 	} = $props();
 
 	let list = $state<HTMLOListElement>();
-	const ratio = $derived(shape ? `${shape.width} / ${shape.height}` : '4 / 3');
+	/** How wide a thumbnail is: as its picture is, but never narrower than a finger can hit. */
+	const wide = $derived(Math.max(44, shape ? (tile * shape.width) / shape.height : (tile * 4) / 3));
+	const low = $derived(tile < 60);
+	const slim = $derived(wide < 60);
 
-	// The open page stays in view, as does the new page's tile while the camera takes one.
+	// The open page stays in view.
 	$effect(() => {
-		void [index, pages.length, live];
+		void [index, pages.length];
 		const item = list?.querySelector('[aria-current="true"]');
 		if (!dragging) item?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 	});
@@ -176,27 +178,29 @@
 	$effect(() => release);
 </script>
 
-<!-- A long press on a page picks it up, so it doesn't also open the browser's menu for pictures. -->
+<!-- A long press on a page picks it up, so it doesn't also open the browser's menu for pictures. The padding is for
+the ring round the open one, which the strip would cut off as it scrolls. -->
 <ol
 	bind:this={list}
-	class="flex [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain py-2"
+	class="flex min-w-0 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain p-1.5"
 	aria-label={t.strip}
 	oncontextmenu={(event) => event.preventDefault()}
 >
 	{#each pages as { page, thumb }, at (page.id)}
-		{@const open = !live && at === index}
+		{@const open = at === index}
 		{@const board = at === 0 && cover ? cloths[cover.colour].board : undefined}
 		{@const told = toldVoices(page).length}
 		<li class="shrink-0 {dragging === page.id ? 'z-10' : ''}" animate:flip={{ duration: 200 }}>
 			<button
 				type="button"
-				class="relative block h-18 overflow-hidden rounded-2xl bg-dusk ring-white transition select-none {dragging ===
+				class="relative block overflow-hidden rounded-xl bg-dusk ring-white transition select-none {dragging ===
 				page.id
 					? 'scale-110 cursor-grabbing shadow-lg ring-4 shadow-black/50 ring-sky'
 					: open
 						? 'ring-4'
 						: 'opacity-80 ring-1 ring-white/15 hover:opacity-100'} {board ? 'p-1 pl-2' : ''}"
-				style:aspect-ratio={ratio}
+				style:width="{wide}px"
+				style:height="{tile}px"
 				style:background-color={board}
 				aria-label={at ? t.page(at, told > 0) : t.coverPage(told > 0)}
 				aria-current={open}
@@ -212,13 +216,18 @@
 					/>
 				{/if}
 				<span
-					class="absolute bottom-1 left-1 grid min-w-6 place-items-center rounded-full bg-night/75 px-1.5 font-display text-sm font-semibold"
+					class="absolute bottom-1 left-1 grid min-w-6 origin-bottom-left place-items-center rounded-full bg-night/75 px-1.5 font-display text-sm font-semibold {low
+						? 'scale-80'
+						: ''}"
 					aria-hidden="true"
 				>
 					{#if at}{at}{:else}<Icon name="bookOpen" class="my-1 size-4" />{/if}
 				</span>
-				<span class="absolute top-1 right-1 flex gap-1" aria-hidden="true">
-					{#if page.voices.some(({ mouth }) => mouth)}
+				<span
+					class="absolute top-1 right-1 flex origin-top-right gap-1 {low ? 'scale-80' : ''}"
+					aria-hidden="true"
+				>
+					{#if !slim && page.voices.some(({ mouth }) => mouth)}
 						<span class="grid size-6 place-items-center rounded-full bg-pink text-night">
 							<Icon name="smile" class="size-4" />
 						</span>
@@ -237,20 +246,4 @@
 			</button>
 		</li>
 	{/each}
-	{#if pages.length}
-		<li class="shrink-0">
-			<button
-				type="button"
-				class="grid h-18 place-items-center rounded-2xl border-2 border-dashed transition {live
-					? 'border-coral bg-coral/15 text-coral'
-					: 'border-white/30 text-white/80 hover:border-white/60'}"
-				style:aspect-ratio={ratio}
-				aria-label={t.newPage}
-				aria-current={live}
-				onclick={onnew}
-			>
-				<Icon name="plus" class="size-7" />
-			</button>
-		</li>
-	{/if}
 </ol>

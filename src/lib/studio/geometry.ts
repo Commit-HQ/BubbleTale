@@ -8,8 +8,12 @@ export type Point = { x: number; y: number };
 /** Where something is drawn on a canvas, or on the screen. */
 export type Rect = Size & Point;
 
+/** A number kept between two others. */
+export const clamp = (value: number, least: number, most: number) =>
+	Math.min(most, Math.max(least, value));
+
 /** A number kept between 0 and 1, such as a share of a picture or of a turn. */
-export const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
+export const clamp01 = (value: number) => clamp(value, 0, 1);
 
 /** What the drawing modules draw with, on the page or in a worker. */
 export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -23,7 +27,7 @@ export type Shape = 'auto' | Orientation;
 /** The long side of a story's pictures, in pixels: 720p, sharp on a tablet or a TV, and light to keep. */
 export const longSide = 1280;
 
-/** The height of a picture's thumbnail in the strip, in pixels: twice its height on screen, for sharp screens. */
+/** The height of a picture's thumbnail for the strip, in pixels: about twice its height there, for sharp screens. */
 export const thumbHeight = 144;
 
 /** Whether a picture lies or stands. A square one lies. */

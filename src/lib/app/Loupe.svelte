@@ -1,23 +1,25 @@
 <script lang="ts">
-	import type { Rect } from '#lib/studio/geometry.ts';
-	import { toScreen, type Mouth, type Point } from '#lib/studio/mouth.ts';
+	import type { Point, Rect } from '#lib/studio/geometry.ts';
 	import { everyFrame } from './loop.ts';
 
-	// A magnifying glass over a finger on the stage, so what's under the finger shows: the picture close up, drawn
-	// from the picture itself so it's sharp, with the mouth being placed or moved. Above the finger, or beside it
-	// near the top of the window; it floats over everything, so a picture drawn small still has room for it.
+	// A magnifying glass over a finger that draws a mouth, so what's under the finger shows: the picture close up, drawn
+	// from the picture itself so it's sharp, with the mouth as it is so far. Above the finger, or beside it near the top
+	// of the window; it floats over everything, so a picture drawn small still has room for it.
 	let {
 		picture,
 		area,
+		from,
 		at,
-		lines
+		colour
 	}: {
 		picture: CanvasImageSource;
-		/** Where the picture is on the stage. */
+		/** Where the picture is on what the finger is on. */
 		area: Rect;
-		/** The point the glass looks at, on the stage. */
+		/** Where the mouth's line started there, and where the finger is, which the glass looks at. */
+		from: Point;
 		at: Point;
-		lines: { mouth: Mouth; colour: string }[];
+		/** The line's colour. */
+		colour: string;
 	} = $props();
 
 	/** How wide the glass is, in pixels, and how much larger it shows the picture. */
@@ -26,7 +28,7 @@
 
 	let canvas = $state<HTMLCanvasElement>();
 	let anchor = $state<HTMLSpanElement>();
-	/** Where the stage's corner is in the window. */
+	/** Where the corner of what the finger is on is in the window. */
 	let origin = $state<Point>();
 
 	const place = $derived.by(() => {
@@ -55,27 +57,21 @@
 		context.fillStyle = '#24224a';
 		context.fillRect(0, 0, pixels, pixels);
 		const scale = power * ratio;
-		const box = {
-			x: pixels / 2 + (area.x - at.x) * scale,
-			y: pixels / 2 + (area.y - at.y) * scale,
-			width: area.width * scale,
-			height: area.height * scale
-		};
-		context.drawImage(picture, box.x, box.y, box.width, box.height);
+		const middle = pixels / 2;
+		/** Where a point is in the glass, the finger in its middle. */
+		const inGlass = ({ x, y }: Point) =>
+			[middle + (x - at.x) * scale, middle + (y - at.y) * scale] as const;
+		context.drawImage(picture, ...inGlass(area), area.width * scale, area.height * scale);
 		context.lineCap = 'round';
-		for (const { mouth, colour } of lines) {
-			context.strokeStyle = colour;
-			context.lineWidth = 5 * ratio;
-			const a = toScreen(mouth.a, box);
-			const b = toScreen(mouth.b, box);
-			context.beginPath();
-			context.moveTo(a.x, a.y);
-			context.lineTo(b.x, b.y);
-			context.stroke();
-		}
+		context.strokeStyle = colour;
+		context.lineWidth = 5 * ratio;
+		context.beginPath();
+		context.moveTo(...inGlass(from));
+		context.lineTo(middle, middle);
+		context.stroke();
 		// Where the finger points, in black and white so it shows on any drawing.
 		context.beginPath();
-		context.arc(pixels / 2, pixels / 2, 7 * ratio, 0, Math.PI * 2);
+		context.arc(middle, middle, 7 * ratio, 0, Math.PI * 2);
 		context.strokeStyle = '#000';
 		context.lineWidth = 4 * ratio;
 		context.stroke();

@@ -5,33 +5,41 @@
 	import ConfirmDialog from '#lib/app/ConfirmDialog.svelte';
 	import Conversation from '#lib/app/Conversation.svelte';
 	import CoverChoices from '#lib/app/CoverChoices.svelte';
+	import DrawMouth from '#lib/app/DrawMouth.svelte';
 	import GateDialog from '#lib/app/GateDialog.svelte';
+	import Hint from '#lib/app/Hint.svelte';
+	import OpenPage from '#lib/app/OpenPage.svelte';
+	import PageMenu from '#lib/app/PageMenu.svelte';
 	import PageStrip from '#lib/app/PageStrip.svelte';
+	import Pulse from '#lib/app/Pulse.svelte';
 	import ShutterButton from '#lib/app/ShutterButton.svelte';
 	import Stage from '#lib/app/Stage.svelte';
 	import VideoDialog from '#lib/app/VideoDialog.svelte';
-	import { pillButton, roundButton, smallButton, voiceColour } from '#lib/app/ui.ts';
+	import { layOut, screenOf } from '#lib/app/layout.ts';
+	import { corner, roundButton, smallButton, voiceColour } from '#lib/app/ui.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { formatDate, messages } from '#lib/i18n/index.ts';
 	import { appPath } from '#lib/paths.ts';
-	import type { Point } from '#lib/studio/mouth.ts';
+	import type { Point } from '#lib/studio/geometry.ts';
 	import { wake } from '#lib/studio/sound.ts';
 	import { isTold, type Story } from '#lib/studio/stories.ts';
 	import { Studio } from '#lib/studio/studio.svelte.ts';
 	import { onMount, untrack } from 'svelte';
+	import { fade } from 'svelte/transition';
 	import type { PageProps } from './$types';
 
-	// The studio, where a story is made page by page. The open page is beside its conversation, who says what on
-	// it: a row for each character, in the order they talk, whose round button, dragged onto the character's mouth,
-	// makes the picture talk there, and held, records what it says; the row also hears or deletes the voice. Up to
-	// four characters talk on a page, and a voice with no mouth is a narrator's. A tablet held landscape has the
-	// conversation down the side, a phone held upright under the page. The camera comes second: a new page is the
-	// button at the top or the strip's last tile, and while the camera shows, the big red button takes the picture
-	// where the conversation was. Watching shows the page alone, as the book will, with its characters talking. The
-	// first page is the book's front cover, told with the story's name and decorated with a colour, a pattern, a
-	// shape for its picture, and stickers. A tap that does nothing says, under the picture, what to do instead. The
-	// story in the address opens at its last page; without one, the first picture starts a new story, which the
-	// address then names, so going back to it or reloading returns to it. `read` in the address opens the book.
+	// The studio, where a story is made page by page. The open page is as large as the screen lets it be, and its
+	// conversation, who says what on it, is beside it or under it, whichever leaves the page larger (layout.ts): a row
+	// for each character, in the order they talk, whose round button records what they say while it's held. Someone in
+	// the picture starts as a mouth: a tap on the page, or on the dashed face, opens the page as large as the screen,
+	// and a finger draws the mouth there (DrawMouth.svelte). A voice with no mouth is a narrator's, who only talks. The
+	// story's pages are in a strip under them, or in the bar at the top on a phone that lies, and at its end is the red
+	// button for a new page: the camera then has the studio to itself, and a bigger red button takes the picture. What's
+	// done to a page only now and then is behind the three dots (PageMenu.svelte). Watching shows the page alone, as the
+	// book will, with its characters talking. The first page is the book's front cover, told with the story's name and
+	// decorated with a colour, a pattern, a shape for its picture, and stickers. The story in the address opens at its
+	// last page; without one, the first picture starts a new story, which the address then names, so going back to it or
+	// reloading returns to it. `read` in the address opens the book.
 	let { data }: PageProps = $props();
 	const t = $derived(messages[data.locale].app);
 
@@ -45,19 +53,23 @@
 	let removing = $state(false);
 	/** The voice of the open page that's about to be deleted, by its ID. */
 	let removingVoice = $state<string>();
-	/** A character's button being carried to a mouth, and the stage, which knows where the mouth would go. */
-	let carrying = $state<{ at: number; where: Point }>();
-	let stage = $state<Stage>();
-	/** A few words under the picture for a moment, after a tap that does nothing. */
+	/** The open page as large as the screen, while a mouth is drawn on it: whose, by its ID, where that's known, and
+	 * where the page was touched to open it. */
+	let drawing = $state.raw<{ voice?: string; poke?: Point }>();
+	/** The open page, which knows where it is on the screen. */
+	let paper = $state<OpenPage>();
+	/** A few words at the top for a moment, such as after a press that was too short. */
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether a picture was taken a moment ago. */
+	let taken = $state(false);
 	/** Whether the open page is watched alone, filling the screen. */
 	let watching = $state(false);
 	/** Whether the story in the address has been read, if it names one: until then, the camera may not be needed. */
 	let opened = $state(false);
 
 	const live = $derived(studio.view === 'camera');
-	const told = $derived(studio.pages.filter(({ page }) => isTold(page)).length);
+	const decorating = $derived(studio.decorating && studio.onCover);
 	/** Whether the open page has something told on it. */
 	const pageTold = $derived(Boolean(studio.page && isTold(studio.page)));
 	const voices = $derived(studio.page?.voices ?? []);
@@ -67,12 +79,33 @@
 			if (studio.retaking) return studio.index ? hints.retake : hints.retakeCover;
 			return studio.pages.length ? '' : hints.first;
 		}
-		if (carrying) return hints.dragging;
-		if (studio.recording) return hints.talking;
 		if (voices.some((voice) => voice.mouth && !voice.sound)) return hints.placed;
 		if (!pageTold) return studio.onCover ? hints.cover : hints.talk;
 		return studio.onCover && studio.pages.length === 1 ? hints.afterCover : hints.next;
 	});
+	/** Whether a new page is what's next: everyone on the last one has said something, and nobody talks now. */
+	const onward = $derived(
+		pageTold &&
+			voices.every(({ sound }) => sound) &&
+			studio.index === studio.pages.length - 1 &&
+			!studio.recording &&
+			!studio.speaking
+	);
+
+	/** The screen between its notches, and what the open page and its conversation have of it, as measured. */
+	let width = $state(0);
+	let height = $state(0);
+	let middleWidth = $state(0);
+	let middleHeight = $state(0);
+	const screen = $derived(screenOf({ width, height }));
+	const layout = $derived(
+		middleWidth && studio.shape
+			? layOut({ width: middleWidth, height: middleHeight }, studio.shape, screen, {
+					voices: voices.length,
+					mouthless: voices.filter(({ mouth }) => !mouth).length
+				})
+			: undefined
+	);
 	/** The back cover's words, for the book and the video. */
 	const backWords = (story: Story) => ({
 		end: t.book.end,
@@ -80,52 +113,56 @@
 		name: 'BubbleTale'
 	});
 
-	function say(words: string) {
+	/** Shows a few words for a moment, `long` milliseconds. */
+	function say(words: string, long = 2600) {
 		notice = words;
 		clearTimeout(noticeTimer);
-		noticeTimer = setTimeout(() => (notice = ''), 2600);
+		noticeTimer = setTimeout(() => (notice = ''), long);
+	}
+	// What's wrong with the microphone, and what to do about it, takes longer to read.
+	$effect(() => {
+		if (studio.voiceProblem) say(t.studio.voiceProblems[studio.voiceProblem], 7000);
+	});
+
+	/** Takes a picture. It flashes white where the page then is, and until a moment later the studio takes no touches: a
+	 * second quick press on the red button is the same press, and mustn't land on what's there by then. */
+	function snap() {
+		const { shots } = studio;
+		studio.snap(t.studio);
+		if (studio.shots === shots) return;
+		taken = true;
+		setTimeout(() => (taken = false), 600);
 	}
 
-	/** A character's button let go over the picture: its mouth goes where the stage showed. */
-	function place(at: number) {
-		const mouth = stage?.landingMouth();
-		if (mouth && !studio.placeMouth(at, mouth, t.studio)) say(t.studio.notices.full);
+	/** Opens the page as large as the screen, to draw the mouth of the voice with this ID, or of someone new. */
+	function draw(to: { voice?: string; poke?: Point }) {
+		if (studio.recording) return;
+		studio.stopHearing();
+		drawing = to;
 	}
 
-	function talk(at: number) {
-		if (!studio.talkAs(at)) say(t.studio.notices.full);
+	/** A character's button is let go. If they said nothing, it's said how to, or, from someone who's told, what they said
+	 * before is heard, as after a tap. */
+	async function stopTalking(at: number) {
+		const page = studio.page?.id;
+		if ((await studio.stopTalking(t.studio)) || studio.voiceProblem) return;
+		if (studio.page?.id !== page) return;
+		if (voices[at]?.sound) studio.hearVoice(at);
+		else say(t.studio.tooShort);
 	}
 
-	async function stopTalking() {
-		if ((await studio.stopTalking(t.studio)) === 'short') say(t.studio.notices.short);
-	}
-
-	/** A tap on a character's button plays what they said, or says how to make them talk. */
-	function tap(at: number) {
-		const voice = voices[at];
-		if (!voice) return say(t.studio.notices.drag);
-		studio.chooseVoice(at);
-		if (!voice.sound) say(t.studio.notices.hold);
-	}
-
-	/** A row's play button: that character alone, or silence if it's the one heard. */
-	function hearOne(at: number) {
-		if (studio.speakingAt === at) studio.stopHearing();
-		else studio.chooseVoice(at);
-	}
-
-	/** A row's bin: the character goes, after a question. */
+	/** A row's bin: the character goes, after a question if they've said anything. */
 	function removeOne(at: number) {
 		studio.stopHearing();
 		studio.voiceAt = at;
-		removingVoice = voices[at].id;
+		const { id, sound } = voices[at];
+		if (sound) removingVoice = id;
+		else studio.removeVoice(id);
 	}
 
 	/** The page alone, filling the screen, its characters talking; or back to making it. */
 	function watch(on: boolean) {
 		watching = on;
-		// A button carried to a mouth is let go: the page it was carried over is gone.
-		carrying = undefined;
 		studio.stopHearing();
 		if (!on) return;
 		wake();
@@ -174,7 +211,7 @@
 	 */
 	function keys(event: KeyboardEvent) {
 		if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey) return;
-		if (reading || saving || asking || removing || removingVoice) return;
+		if (reading || saving || asking || removing || removingVoice || drawing) return;
 		if (watching) {
 			if (event.key === 'Escape') watch(false);
 			else if (event.key === ' ' && !(event.target as Element).closest?.('button'))
@@ -186,7 +223,7 @@
 		if (!live || (event.key !== ' ' && event.key !== 'Enter')) return;
 		if ((event.target as Element).closest?.('button, a, input, select, textarea')) return;
 		event.preventDefault();
-		studio.snap(t.studio);
+		snap();
 	}
 
 	// The camera is on only while it takes a page, which also leaves the microphone free on phones that can't
@@ -239,22 +276,29 @@
 </svelte:head>
 
 {#if watching}
-	<!-- The page alone, as the book will show it: no lines, handles, or buttons over it. A dot for each character
-	lights up while it talks; a tap on the picture hears the page again. -->
-	<div class="fixed inset-0 grid studio grid-rows-[minmax(0,1fr)_auto] bg-black text-white">
+	<!-- The page alone, as the book will show it: no lines or buttons over it. A dot for each character lights up while
+	it talks, smaller where there are many; a tap on the picture hears the page again. -->
+	<div
+		class="fixed inset-0 grid studio grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] bg-black text-white"
+	>
 		<div class="relative min-h-0 p-2" role="presentation" onclick={() => studio.toggleHearing()}>
-			<Stage {studio} t={t.studio} clean />
+			<Stage {studio} t={t.studio} />
 		</div>
-		<div class="flex min-h-16 items-center justify-center gap-3 pb-2" aria-hidden="true">
+		<div
+			class="flex min-h-16 items-center justify-center px-4 pb-2 {voices.length > 6
+				? 'gap-1'
+				: 'gap-3'}"
+			aria-hidden="true"
+		>
 			{#each voices as voice, at (voice.id)}
 				<span
-					class="grid size-10 place-items-center rounded-full text-night transition duration-200 {studio.speakingAt ===
+					class="grid aspect-square w-10 min-w-0 place-items-center rounded-full text-night transition duration-200 {studio.speakingAt ===
 					at
 						? 'scale-125'
 						: 'opacity-35'}"
 					style:background-color={voiceColour(at)}
 				>
-					<Icon name={voice.mouth ? 'smile' : 'bookOpen'} class="size-5" />
+					<Icon name={voice.mouth ? 'smile' : 'bookOpen'} class="w-1/2" />
 				</span>
 			{/each}
 		</div>
@@ -288,96 +332,59 @@
 		{/if}
 	</div>
 {:else}
-	<div class="studio-room fixed inset-0 grid studio text-white" class:live>
-		<header class="top flex items-center gap-2 p-3 pb-1">
-			<a class={smallButton} href={appPath(data.locale)} aria-label={t.studio.back} onclick={back}>
-				<Icon name="arrowLeft" class="size-6" />
-			</a>
-			<p
-				class="inline-flex min-h-12 items-center gap-2 rounded-full bg-white/8 px-4 font-display text-xl font-semibold"
-				aria-hidden="true"
-			>
-				<Icon name="bookOpen" class="size-5 text-sun" />{studio.pages.length}
-				{#if told}
-					<span class="ml-1 inline-flex items-center gap-2">
-						<Icon name="mic" class="size-5 text-sun" />{told}
-					</span>
-				{/if}
-			</p>
-			<div class="ml-auto flex items-center gap-2">
-				{#if live && studio.cameras > 1}
+	<div class="studio-room fixed inset-0 studio text-white">
+		<div
+			class="relative flex size-full flex-col"
+			bind:clientWidth={width}
+			bind:clientHeight={height}
+		>
+			<header class="flex h-15 shrink-0 items-center gap-2 px-2.5">
+				{#if live && studio.pages.length}
 					<button
 						type="button"
 						class={smallButton}
-						aria-label={t.studio.flip}
-						onclick={() => studio.flip()}
+						aria-label={t.studio.cancel}
+						onclick={() => studio.cancelCamera()}
 					>
-						<Icon name="switchCamera" class="size-6" />
+						<Icon name="x" class="size-6" />
 					</button>
-				{:else if !live}
-					<button
-						type="button"
-						class={pillButton}
-						aria-label={t.studio.newPage}
-						disabled={studio.recording}
-						onclick={() => studio.newPage()}
+				{:else}
+					<a
+						class={smallButton}
+						href={appPath(data.locale)}
+						aria-label={t.studio.back}
+						onclick={back}
 					>
-						<span class="relative">
-							<Icon name="camera" class="size-5" />
-							<Icon
-								name="plus"
-								class="absolute -right-1.5 -bottom-1.5 size-3.5 rounded-full bg-coral text-white"
-							/>
-						</span>
-						<span class="max-sm:hidden">{t.studio.newPageShort}</span>
-					</button>
+						<Icon name="arrowLeft" class="size-6" />
+					</a>
 				{/if}
-				<button
-					type="button"
-					class="{pillButton} max-sm:px-3"
-					aria-label={t.studio.save}
-					disabled={!studio.pages.length || studio.recording}
-					onclick={save}
-				>
-					<Icon name="clapperboard" class="size-5" />
-					<span class="max-lg:hidden">{t.studio.save}</span>
-				</button>
-				<button
-					type="button"
-					class="{smallButton} bg-mint! text-night!"
-					aria-label={t.studio.read}
-					disabled={!studio.pages.length || studio.recording}
-					onclick={read}
-				>
-					<Icon name="play" class="size-6" />
-				</button>
-			</div>
-		</header>
-
-		<div
-			class="view relative grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-2 p-3 pb-1"
-		>
-			<Stage
-				bind:this={stage}
-				{studio}
-				t={t.studio}
-				{carrying}
-				onnotice={() => say(t.studio.notices.picture)}
-			/>
-			<div class="flex min-h-12 flex-wrap items-center justify-center gap-2">
-				{#if !live && studio.decorating && studio.cover}
-					<CoverChoices
-						cover={studio.cover}
-						t={t.studio}
-						onchange={(change) => studio.setCover(change)}
-						onsticker={(kind) => studio.addSticker(kind, t.studio)}
-						onpeel={() => studio.removeSticker((studio.cover?.stickers.length ?? 0) - 1, t.studio)}
-						ondone={() => (studio.decorating = false)}
-					/>
-				{:else if !live && studio.page}
-					<!-- What's done to the page itself, by the page; what's done to its voices is in the conversation. -->
-					<div class="flex items-center gap-2" role="group" aria-label={t.studio.pageTools}>
-						{#if studio.onCover}
+				{#if live}
+					<!-- What to do is by the red button where the screen stands, and here where it lies. Until the camera shows, the
+					bear says it, and it only has its place, so nothing moves then. -->
+					<p
+						class="min-w-0 flex-1 text-center font-display text-lg leading-tight font-semibold portrait:hidden {studio.stream
+							? ''
+							: 'invisible'}"
+					>
+						{hint}
+					</p>
+				{:else if screen.low}
+					{@render strip()}
+				{/if}
+				<div class="ml-auto flex gap-2">
+					{#if live}
+						{#if studio.cameras > 1}
+							<button
+								type="button"
+								class={smallButton}
+								aria-label={t.studio.flip}
+								onclick={() => studio.flip()}
+							>
+								<Icon name="switchCamera" class="size-6" />
+							</button>
+						{/if}
+					{:else}
+						{#if studio.onCover && !decorating}
 							<button
 								type="button"
 								class="{smallButton} bg-pink! text-night!"
@@ -388,111 +395,193 @@
 								<Icon name="sparkles" class="size-6" />
 							</button>
 						{/if}
+						<PageMenu {studio} t={t.studio} onremove={() => (removing = true)} onsave={save} />
 						<button
 							type="button"
-							class="{smallButton} relative"
-							aria-label={t.studio.retake}
-							disabled={studio.recording}
-							onclick={() => studio.retake()}
+							class="{smallButton} bg-mint! text-night!"
+							aria-label={t.studio.read}
+							disabled={!studio.pages.length || studio.recording}
+							onclick={read}
 						>
-							<Icon name="camera" class="size-6" />
-							<Icon
-								name="repeat"
-								class="absolute -right-0.5 -bottom-0.5 size-4 rounded-full bg-night"
+							<Icon name="play" class="size-6" />
+						</button>
+					{/if}
+				</div>
+			</header>
+
+			{#if live || decorating}
+				<!-- Laid out in classes alone, since the page as it loads shows the camera's place. -->
+				<div class="flex min-h-0 flex-1 gap-2.5 p-2.5 pt-0 portrait:flex-col">
+					<div class="min-h-0 min-w-0 flex-1"><Stage {studio} t={t.studio} {hint} /></div>
+					{#if live}
+						<div
+							class="grid shrink-0 place-content-center justify-items-center gap-3 portrait:py-1 landscape:w-32"
+						>
+							{#if hint}
+								<p
+									class="max-w-md text-center font-display text-lg leading-tight font-semibold landscape:hidden {studio.stream
+										? ''
+										: 'invisible'}"
+								>
+									{hint}
+								</p>
+							{/if}
+							<ShutterButton
+								label={t.studio.shutter}
+								shots={studio.shots}
+								disabled={!studio.stream}
+								onclick={snap}
 							/>
-						</button>
-						<button
-							type="button"
-							class={smallButton}
-							aria-label={t.studio.removePage}
-							disabled={studio.recording}
-							onclick={() => (removing = true)}
+						</div>
+					{:else if studio.cover}
+						<div
+							class="grid shrink-0 place-content-center-safe portrait:py-1 landscape:w-[min(20rem,42%)] landscape:overflow-y-auto"
 						>
-							<Icon name="trash2" class="size-6" />
-						</button>
+							<CoverChoices
+								cover={studio.cover}
+								t={t.studio}
+								onchange={(change) => studio.setCover(change)}
+								onsticker={(kind) => studio.addSticker(kind, t.studio)}
+								onpeel={() =>
+									studio.removeSticker((studio.cover?.stickers.length ?? 0) - 1, t.studio)}
+								ondone={() => (studio.decorating = false)}
+							/>
+						</div>
+					{/if}
+				</div>
+			{:else if studio.page}
+				<div class="flex min-h-0 flex-1 px-2.5 {screen.low ? 'pb-2.5' : ''}">
+					<div
+						class="flex min-w-0 flex-1 justify-center gap-2.5 {layout?.beside
+							? ''
+							: 'flex-col items-center'}"
+						bind:clientWidth={middleWidth}
+						bind:clientHeight={middleHeight}
+					>
+						{#if layout}
+							<div
+								class="flex shrink-0 flex-col items-center {screen.low || screen.narrow
+									? ''
+									: 'justify-center'}"
+							>
+								<div class="relative">
+									<OpenPage
+										bind:this={paper}
+										{studio}
+										size={layout.page}
+										ondraw={(poke) => draw({ poke })}
+									/>
+									{#if taken}
+										<div
+											class="flash pointer-events-none absolute inset-0 bg-white"
+											style:border-radius="{corner}px"
+											aria-hidden="true"
+										></div>
+									{/if}
+								</div>
+								{#if layout.hint === 'page'}
+									<div
+										class="grid min-h-0 flex-1 place-items-center px-2"
+										style:width="{layout.page.width}px"
+									>
+										<Hint
+											words={hint}
+											talking={studio.recording ? t.studio.hints.talking : undefined}
+											large={screen.large}
+										/>
+									</div>
+								{/if}
+							</div>
+							<Conversation
+								{studio}
+								t={t.studio}
+								{layout}
+								large={screen.large}
+								{hint}
+								onstop={stopTalking}
+								ondraw={(voice) => draw({ voice })}
+								onremove={removeOne}
+								onwatch={() => watch(true)}
+							/>
+						{/if}
 					</div>
-				{:else if live && hint && studio.stream}
-					<p class="max-w-md text-center font-display text-lg font-semibold">{hint}</p>
+				</div>
+				{#if !screen.low}
+					<div
+						class="flex shrink-0 items-center px-2.5"
+						style:height="{screen.tile + (screen.narrow ? 20 : 24)}px"
+					>
+						{@render strip()}
+					</div>
+				{/if}
+			{/if}
+
+			{#if taken}<div class="absolute inset-0 z-20" aria-hidden="true"></div>{/if}
+			<div
+				class="pointer-events-none absolute inset-x-0 top-16 z-30 grid justify-items-center px-5"
+				role="status"
+			>
+				{#if notice}
+					<p
+						class="max-w-md rounded-3xl bg-white px-4 py-2 text-center font-display leading-tight font-semibold text-night shadow-xl"
+						transition:fade={{ duration: 150 }}
+					>
+						{notice}
+					</p>
 				{/if}
 			</div>
-			{#if notice}
-				<p
-					class="pointer-events-none absolute bottom-16 left-1/2 z-40 max-w-[90%] -translate-x-1/2 rounded-full bg-white px-4 py-2 text-center font-display font-semibold text-night shadow-xl"
-					role="status"
-				>
-					{notice}
-				</p>
-			{/if}
+			<p class="sr-only" aria-live="polite">{studio.announcement}</p>
 		</div>
+	</div>
+{/if}
 
-		<div class="strip min-w-0 px-3">
+<!-- The story's pages, and the red button for a new one at their end. -->
+{#snippet strip()}
+	<div class="flex min-w-0 flex-1 items-center gap-2">
+		<div class="min-w-0 flex-1">
 			<PageStrip
 				pages={studio.pages}
 				index={studio.index}
-				{live}
+				tile={screen.tile}
 				shape={studio.shape}
 				cover={studio.cover}
 				t={t.studio}
 				movable={!studio.recording}
 				onselect={(index) => studio.select(index)}
-				onnew={() => studio.newPage()}
 				onmove={(from, to) => studio.move(from, to)}
 				onmoved={() => studio.moved()}
 			/>
 		</div>
-
-		<div class="talk grid min-h-0 gap-2 p-3">
-			{#if live}
-				<div class="flex items-center justify-center gap-6 landscape:flex-col">
-					{#if studio.pages.length}
-						<button
-							type="button"
-							class={roundButton}
-							aria-label={t.studio.cancel}
-							onclick={() => studio.cancelCamera()}
-						>
-							<Icon name="x" class="size-7" />
-						</button>
-					{/if}
-					<ShutterButton
-						label={t.studio.shutter}
-						shots={studio.shots}
-						disabled={!studio.stream}
-						onclick={() => studio.snap(t.studio)}
-					/>
-				</div>
-			{:else if studio.page}
-				<Conversation
-					{voices}
-					chosen={studio.voiceAt}
-					speaking={studio.speakingAt}
-					playing={studio.speaking}
-					recording={studio.recording}
-					room={studio.roomForVoice}
-					told={pageTold}
-					{hint}
-					loudness={() => studio.loudness()}
-					t={t.studio}
-					oncarry={(at, where) => (carrying = where && { at, where })}
-					ondrop={place}
-					ontalk={talk}
-					onstop={stopTalking}
-					ontap={tap}
-					onhear={hearOne}
-					onremove={removeOne}
-					onhearall={() => studio.toggleHearing()}
-					onwatch={() => watch(true)}
-				/>
-			{/if}
-			{#if studio.voiceProblem}
-				<p class="text-center text-sm text-white/80" role="alert">
-					{t.studio.voiceProblems[studio.voiceProblem]}
-				</p>
-			{/if}
-		</div>
-
-		<p class="sr-only" aria-live="polite">{studio.announcement}</p>
+		<button
+			type="button"
+			class="relative grid shrink-0 place-items-center rounded-full bg-coral text-white shadow-lg transition active:scale-90 disabled:opacity-40 motion-reduce:active:scale-100 {screen.low
+				? 'size-12'
+				: 'size-14'}"
+			aria-label={t.studio.newPage}
+			disabled={studio.recording}
+			onclick={() => studio.newPage()}
+		>
+			{#if onward}<Pulse class="ring-coral" />{/if}
+			<Icon name="camera" class="size-7" />
+			<span
+				class="absolute -top-0.5 -right-0.5 grid size-5 place-items-center rounded-full bg-white text-night"
+				aria-hidden="true"
+			>
+				<Icon name="plus" class="size-4" />
+			</span>
+		</button>
 	</div>
+{/snippet}
+
+{#if drawing}
+	<DrawMouth
+		{studio}
+		t={t.studio}
+		from={() => paper?.where()}
+		voice={drawing.voice}
+		poke={drawing.poke}
+		onclose={() => (drawing = undefined)}
+	/>
 {/if}
 
 {#if reading}
@@ -549,46 +638,28 @@
 {/if}
 
 <style>
-	/* A dark room with a soft glow from above, so the pictures are the brightest thing on screen. Held upright, the
-	   conversation is under the page, scrolling if a page has more characters than fit; lying down, it's down the
-	   side. While the camera shows, the big red button takes its place, in a narrower column. */
+	/* A dark room with a soft glow from above, so the pictures are the brightest thing on screen. */
 	.studio-room {
 		background:
 			radial-gradient(50rem 30rem at 50% -10%, rgb(107 92 255 / 0.28), transparent 70%),
 			radial-gradient(30rem 20rem at 100% 100%, rgb(255 197 77 / 0.1), transparent 70%),
 			var(--color-night);
-		grid-template-areas: 'top' 'view' 'talk' 'strip';
-		grid-template-rows: auto minmax(0, 1fr) auto auto;
-		grid-template-columns: minmax(0, 1fr);
 	}
-	@media (orientation: portrait) {
-		.talk {
-			max-height: 42dvh;
+	/* The flash of a picture taken: white, fading at once. */
+	.flash {
+		animation: flash 0.35s ease-out forwards;
+	}
+	@keyframes flash {
+		from {
+			opacity: 0.75;
+		}
+		to {
+			opacity: 0;
 		}
 	}
-	@media (orientation: landscape) {
-		.studio-room {
-			grid-template-areas: 'top top' 'view talk' 'strip talk';
-			grid-template-columns: minmax(0, 1fr) minmax(18rem, 36%);
-			grid-template-rows: auto minmax(0, 1fr) auto;
+	@media (prefers-reduced-motion: reduce) {
+		.flash {
+			display: none;
 		}
-		.studio-room.live {
-			grid-template-columns: minmax(0, 1fr) auto;
-		}
-		.talk {
-			padding-left: 0;
-		}
-	}
-	.top {
-		grid-area: top;
-	}
-	.view {
-		grid-area: view;
-	}
-	.strip {
-		grid-area: strip;
-	}
-	.talk {
-		grid-area: talk;
 	}
 </style>

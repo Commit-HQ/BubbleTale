@@ -31,7 +31,7 @@ import { videoFps as fps, type Turn } from './timeline.ts';
 /** A page as the worker draws it: its place in the video, and, where a mouth talks, the mouth of each told voice
  * and, for each of the page's frames, which voice is heard, -1 for none, and how far its mouth is open. */
 export type VideoPage = Turn & {
-	talk?: { mouths: (Mouth | undefined)[]; who: Int8Array; open: Float32Array };
+	talk?: { mouths: (Mouth | undefined)[]; who: Int16Array; open: Float32Array };
 };
 
 export type VideoJob = {

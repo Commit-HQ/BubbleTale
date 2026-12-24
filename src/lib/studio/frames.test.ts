@@ -52,7 +52,7 @@ it('draws a page again only when it looks different: as its mouth moves, it turn
 	const mouth = { a: { x: 0, y: 0 }, b: { x: 1, y: 0 } };
 	const talk = {
 		mouths: [mouth, mouth],
-		who: Int8Array.of(0, 0, 0, 1, 1, -1, -1, -1),
+		who: Int16Array.of(0, 0, 0, 1, 1, -1, -1, -1),
 		open: Float32Array.of(0, 0.5, 0.5, 0.5, 1, 0, 0, 0)
 	};
 	expect(drawn({ ...page, talk })).toEqual([0, 1, 3, 4, 5, 6, 7]);

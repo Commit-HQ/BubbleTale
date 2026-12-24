@@ -10,10 +10,10 @@ const round =
 /** A round studio button holding one icon. Give it an `aria-label`; `aria-pressed` lights it up. */
 export const roundButton = `size-14 ${round}`;
 
-/** A smaller round button for the studio's top bar. `aria-pressed` lights it up, too. */
+/** A smaller one, for the studio's top bar and wherever else there's less room. `aria-pressed` lights it up, too. */
 export const smallButton = `size-12 ${round}`;
 
-/** A pill with an icon and words, for the grown-ups' actions, such as making a video. */
+/** A pill with an icon and words, where there's room for both, such as for hearing the whole page. */
 export const pillButton =
 	'inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-white/12 px-4 font-display font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/20 active:scale-95 disabled:pointer-events-none disabled:opacity-30 motion-reduce:active:scale-100';
 
@@ -42,10 +42,23 @@ export const modal =
 	'm-auto w-[calc(100%-2rem)] max-w-md rounded-4xl bg-white p-7 text-ink shadow-2xl shadow-indigo-950/30 backdrop:bg-ink/40';
 
 /**
- * The colours of a page's voices, the characters that talk on it, in order: yellow, then sky, pink, and mint,
- * from the logo. A voice's button and its mouth's line have its colour.
+ * The colours of a page's voices, the characters that talk on it, in order: yellow, sky, pink, and mint, from the
+ * logo, then violet, orange, lime, and sand, and again from the first. A voice's button and its mouth's line have
+ * its colour. None is near the red of a button that records.
  */
-const voiceColours = ['#ffc54d', '#3fb8ff', '#ff6fb1', '#5fd8b0'];
+const voiceColours = [
+	'#ffc54d',
+	'#3fb8ff',
+	'#ff6fb1',
+	'#5fd8b0',
+	'#b9a2ff',
+	'#ff9d52',
+	'#b8e04a',
+	'#d9c2a3'
+];
+
+/** How round the open page's corners are in the studio, in pixels. */
+export const corner = 18;
 
 /** The colour of the voice at `at` of a page's voices. */
 export const voiceColour = (at: number) => voiceColours[at % voiceColours.length];

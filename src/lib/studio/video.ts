@@ -71,7 +71,7 @@ async function prepare(story: Story): Promise<Prepared[]> {
 
 /** The mouths of a page's told voices, and, for each of its frames, whose is heard, or -1, and how far it's open. */
 function talking(turn: Turn, told: Told[], samples: (Float32Array | undefined)[]) {
-	const who = new Int8Array(turn.frames).fill(-1);
+	const who = new Int16Array(turn.frames).fill(-1);
 	const open = new Float32Array(turn.frames);
 	told.forEach((voice, index) => {
 		const heard = samples[index];

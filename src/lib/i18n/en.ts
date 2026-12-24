@@ -53,7 +53,7 @@ export const en = {
 			},
 			{
 				title: 'The microphone',
-				copy: 'BubbleTale uses the microphone only while a character’s round button is held down. The browser may ask to allow it together with the camera, so telling isn’t interrupted later. What is recorded stays on the device, with the page.'
+				copy: 'BubbleTale uses the microphone only while a character’s or the narrator’s round button is held down. The browser may ask to allow it together with the camera, so telling isn’t interrupted later. What is recorded stays on the device, with the page.'
 			},
 			{
 				title: 'No accounts, cookies, or tracking',
@@ -82,7 +82,7 @@ export const en = {
 			title: 'My stories',
 			new: 'New story',
 			intro:
-				'Draw a picture, snap it, then drag a round button onto a mouth and hold it to tell what happens. Page by page, it becomes a book. Stories stay on this device, so save the ones you love as videos.',
+				'Draw a picture, snap it, run a finger across a mouth, then hold the round button to tell what happens. Page by page, it becomes a book. Stories stay on this device, so save the ones you love as videos.',
 			/** A story's card, for screen readers: when it was made and how long it is. */
 			open: (when: string, count: number, voiced: number) =>
 				`Story from ${when}, ${pages(count)}${voiced ? `, ${told(voiced)}` : ''}`,
@@ -158,7 +158,6 @@ export const en = {
 			back: 'My stories',
 			shutter: 'Snap the page',
 			newPage: 'Snap a new page',
-			newPageShort: 'New page',
 			cancel: 'Back to the page',
 			flip: 'Switch camera',
 			read: 'Read the book',
@@ -166,12 +165,10 @@ export const en = {
 			/** What to do next, in a few words a grown-up can read out. */
 			hints: {
 				first: 'Draw the cover of your story, then snap it with the red button!',
-				cover:
-					'This is your book’s cover. Hold the dashed circle and say what your story is called!',
+				cover: 'This is your book’s cover. Hold the book and say what your story is called!',
 				afterCover: 'Now snap the first page of your story!',
-				talk: 'Drag a circle onto a character’s mouth, then hold it and talk. Or just hold it and tell what happens.',
+				talk: 'Tap a face and draw its mouth. Or hold the book and tell what happens.',
 				placed: 'Now hold that character’s circle and say what they say.',
-				dragging: 'Let go of it on a character’s mouth.',
 				talking: 'Talk! Let go when you’re done.',
 				next: 'Snap the next page, or read your book!',
 				retake: 'Snap this page again.',
@@ -181,8 +178,7 @@ export const en = {
 			hearShort: 'Listen',
 			stopHearing: 'Stop',
 			/** The page alone, filling the screen as it will in the book, its characters talking. */
-			watch: 'Watch',
-			watchLong: 'Watch the page with nothing over it',
+			watch: 'Watch the page with nothing over it',
 			watchBack: 'Back to the page',
 			earlier: 'Previous page',
 			later: 'Next page',
@@ -190,29 +186,30 @@ export const en = {
 			conversation: 'Who says what',
 			character: (index: number) => `Character ${index}`,
 			narrator: 'Narrator',
-			untold: 'Hasn’t said anything yet: hold the circle and talk',
+			untold: 'Hold and talk',
+			/** The two ways someone new is added: a character in the picture, whose mouth is drawn, or the narrator. */
 			someoneNew: 'Someone new',
-			someoneNewHint: 'Drag the circle onto a mouth, or hold it and talk',
+			fromPicture: 'A character',
+			fromPictureLong: 'A character in the picture: draw their mouth',
+			narratorLong: 'Narrator: hold and talk',
 			seconds: (seconds: number) => `${seconds} s`,
 			hearVoice: (name: string) => `Listen: ${name}`,
-			pageTools: 'This page',
-			/**
-			 * A page's voices: the characters that talk on it, one after another, each with its own circle, which is
-			 * dragged onto the character's mouth and held to talk.
-			 */
+			/** A page's voices: the characters that talk on it, one after another, each with a round button of its own,
+			 * held to talk. */
 			voices: 'Who talks',
 			voice: (name: string, told: boolean) =>
-				`${name}${told ? '' : ', not told yet'}: hold and talk, or drag onto a mouth`,
-			addVoice: 'Someone new: drag onto a mouth, or hold and talk',
+				told
+					? `${name}: tap to listen, or hold to tell it again`
+					: `${name}, not told yet: hold and talk`,
+			/** Shown for a moment at the top, after a button was let go too soon. */
+			tooShort: 'Hold it a little longer, while you talk',
+			/** Drawing a mouth, across the page as large as the screen. */
+			drawMouth: 'Draw a mouth',
+			drawMouthOf: (name: string) => `Draw a mouth: ${name}`,
+			drawHint: 'Run a finger across the mouth',
+			drawCloser: 'Too small? Tap it to come closer.',
+			drawDone: 'Done',
 			mouthPlaced: 'The mouth is in place',
-			/** Shown for a moment under the picture, after a tap that does nothing. */
-			notices: {
-				hold: 'Hold the circle while you talk',
-				drag: 'Drag the circle onto a character’s mouth',
-				picture: 'Drag a circle from below onto a character’s mouth',
-				full: 'Four characters at most can talk on a page',
-				short: 'Hold it a little longer, while you talk'
-			},
 			removeVoice: (name: string) => `Delete: ${name}`,
 			removeVoiceTitle: 'Delete this character?',
 			removeVoiceCopy:
@@ -273,10 +270,13 @@ export const en = {
 			stickerRemoveLast: 'Peel off the last sticker',
 			stuck: 'The sticker is on the cover',
 			peeled: 'The sticker is off',
-			retake: 'Snap this page again',
-			removePage: 'Delete this page',
-			moveEarlier: 'Move this page earlier',
-			moveLater: 'Move this page later',
+			/** What's done to a page now and then, behind the three dots. */
+			more: 'More',
+			closeMore: 'Close',
+			retake: 'Snap it again',
+			removePage: 'Delete the page',
+			moveEarlier: 'Move it earlier',
+			moveLater: 'Move it later',
 			moved: (index: number) => `This is now page ${index}`,
 			movedCover: 'This page is now the cover',
 			removePageTitle: 'Delete this page?',

@@ -1,7 +1,7 @@
 // The studio's state: the story being made, its pages, which one is open, and whether the camera is taking a
-// new page or a page is looked at, told, and given mouths. A page can have a few voices, characters that talk one
-// after another, each with its own button and mouth: a button dragged onto the picture puts its mouth there, and
-// held, records its voice. The first page is the book's front cover, whose colour, pattern, picture's shape, and
+// new page or a page is looked at, told, and given mouths. A page can have any number of voices, characters that
+// talk one after another, each with a button that records it while it's held, and a mouth drawn on the picture, or
+// none for a narrator. The first page is the book's front cover, whose colour, pattern, picture's shape, and
 // stickers are chosen here too. The camera, the microphone, and the files on the device are each their own module;
 // this joins them up for the page (src/routes/(app)/[[locale=locale]]/story). Browser-only.
 
@@ -42,7 +42,6 @@ import {
 	getStory,
 	getThumbs,
 	keepStories,
-	mostVoices,
 	orderPages,
 	replacePicture,
 	retakenVoices,
@@ -55,7 +54,7 @@ import {
 import { betweenVoices } from './timeline.ts';
 import { openMicrophone, VoiceRecorder } from './voice.ts';
 
-/** A page's picture on the stage: decoded from its file, or as it was just taken. */
+/** A page's picture as it's shown: decoded from its file, or as it was just taken. */
 type Picture = ImageBitmap | HTMLCanvasElement;
 
 /** Lets a decoded picture's memory go. */
@@ -80,7 +79,7 @@ export class Studio {
 	pages = $state<PageView[]>([]);
 	/** The page that's open, by its place in the story. */
 	index = $state(0);
-	/** What the stage shows: the camera, taking a page, or a page to look at and tell. */
+	/** What the studio shows: the camera, taking a page, or a page to look at and tell. */
 	view = $state<'camera' | 'page'>('camera');
 	/** Whether the camera is taking the open page's picture again rather than a new page. */
 	retaking = $state(false);
@@ -96,7 +95,7 @@ export class Studio {
 	/** The camera's picture size once it shows, for the viewfinder's shape before the story has one. */
 	cameraSize = $state<Size>();
 
-	/** The open page's picture, decoded, for the stage. */
+	/** The open page's picture, decoded, to be shown. */
 	picture = $state<Picture>();
 	/** Whether a character's button is held and the microphone records, and what went wrong with it. */
 	recording = $state(false);
@@ -135,7 +134,7 @@ export class Studio {
 	#heard = new WeakMap<Blob, AudioBuffer>();
 	/** The voice the microphone is recording for: the page's ID and the voice's. */
 	#telling: { page: string; voice: string } | undefined;
-	/** The covers as last chosen, which the stage shows at once, ahead of the story as it's written back. */
+	/** The covers as last chosen, which the studio shows at once, ahead of the story as it's written back. */
 	#cover = $state.raw<Cover>();
 	/** How the story's covers look, once it has a page. */
 	readonly cover: Cover | undefined = $derived(this.#cover ?? (this.story && coverOf(this.story)));
@@ -171,7 +170,7 @@ export class Studio {
 		return this.view === 'page' && this.index === 0 && Boolean(this.page);
 	}
 
-	/** The shape of the stage: the story's, or what a new story's will be, once the camera shows. */
+	/** The shape of what's shown: the story's, or what a new story's will be, once the camera shows. */
 	get shape() {
 		return this.#sizeFor(this.cameraSize);
 	}
@@ -243,6 +242,8 @@ export class Studio {
 		this.#opening++;
 		closeStream(this.stream);
 		this.stream = undefined;
+		// Until the next stream shows, there's nothing to take a picture of, not even what this one showed last.
+		this.video = undefined;
 	}
 
 	/** The video has its picture: its size sets the viewfinder's shape before the story has one. */
@@ -358,49 +359,39 @@ export class Studio {
 	/** Called with a new story's ID as its first page is taken. */
 	onStarted: ((id: string) => void) | undefined;
 
-	/** Chooses one of the open page's voices, and plays it, so it's heard whose it is. */
-	chooseVoice(at: number) {
-		if (this.page?.voices[at] && this.#choose(at)) void this.hear(at);
+	/** Plays one of the open page's voices alone, so it's heard whose it is, or stops it if it's the one heard. */
+	hearVoice(at: number) {
+		if (this.speakingAt === at) this.stopHearing();
+		else if (this.page?.voices[at] && this.#choose(at)) void this.hear(at);
 	}
 
 	/**
-	 * Puts the mouth of the voice at `at` where its button was dragged, or a new voice's, for `at` one past the
-	 * last, while there's room for one, and plays the voice with it. Says whether it could.
+	 * Gives the voice at `at` the mouth drawn on the picture, or adds a new voice with it, for `at` one past the
+	 * last, and plays what it says with it.
 	 */
 	placeMouth(at: number, mouth: Mouth, locale: { mouthPlaced: string }) {
-		if (!this.#choose(at)) return false;
+		if (!this.#choose(at)) return;
 		// A plain copy: one made from the page's state can't be kept in the device's store as it is.
 		const placed = $state.snapshot(mouth);
 		const id = this.voice?.id ?? crypto.randomUUID();
 		this.voiceAt = this.#changeVoice(this.index, id, (voice) => ({ ...voice, mouth: placed }));
 		void this.hear(this.voiceAt);
 		this.announcement = locale.mouthPlaced;
-		return true;
 	}
 
-	/**
-	 * Records the voice at `at` while its button is held, or a new voice's, for `at` one past the last, while
-	 * there's room for one. Says whether it could.
-	 */
+	/** Records the voice at `at` while its button is held, or a new voice, for `at` one past the last. */
 	talkAs(at: number) {
-		if (!this.#choose(at)) return false;
-		void this.#startTalking();
-		return true;
+		if (this.#choose(at)) void this.#startTalking();
 	}
 
-	/** Chooses the voice at `at`, or a new one while there's room, without playing it. */
+	/** Chooses the voice at `at`, or a new one past the last, without playing it. Says whether it could, which it
+	 * can't while one is recorded. */
 	#choose(at: number) {
 		const page = this.page;
 		if (!page || at < 0 || this.recording) return false;
-		if (at >= page.voices.length && !this.roomForVoice) return false;
 		this.stopHearing();
 		this.voiceAt = Math.min(at, page.voices.length);
 		return true;
-	}
-
-	/** Whether the open page has room for another voice. */
-	get roomForVoice() {
-		return Boolean(this.page && this.page.voices.length < mostVoices);
 	}
 
 	/**
@@ -437,36 +428,39 @@ export class Studio {
 	}
 
 	/**
-	 * The button is let go: what was said becomes the chosen voice, and plays back. Says whether it was too short
-	 * for that.
+	 * The button is let go: what was said becomes the chosen voice, and plays back. Says whether anything was, which
+	 * it wasn't if the button was let go before the microphone opened, or a moment after.
 	 */
-	async stopTalking(locale: ToldWords) {
+	async stopTalking(locale: ToldWords): Promise<boolean> {
 		this.#talking++;
 		if (!this.recording) {
-			// Let go before the microphone opened: what plays now is only heard.
+			// What plays now is only heard.
 			listen(false);
-			return undefined;
+			return false;
 		}
-		return (this.#finishing = this.#finish(locale));
+		const finishing = this.#finish(locale);
+		this.#finishing = finishing;
+		return finishing;
 	}
 
-	async #finish(locale: ToldWords): Promise<'short' | undefined> {
+	async #finish(locale: ToldWords) {
 		const telling = this.#telling;
 		// What plays meanwhile, or a stop, such as the book opening, takes a new number: the voice then isn't heard.
 		const hearing = this.#hearing;
 		const sound = await this.#endRecording();
-		if (!sound || !telling) return 'short';
+		if (!sound || !telling) return false;
 		const seconds = (await this.#decoded(sound))?.duration;
-		if (!seconds || seconds < shortestVoice) return 'short';
+		if (!seconds || seconds < shortestVoice) return false;
 		const index = this.pages.findIndex(({ page }) => page.id === telling.page);
-		if (index < 0) return undefined;
+		// Its page was deleted meanwhile.
+		if (index < 0) return true;
 		const at = this.#changeVoice(index, telling.voice, (voice) => ({ ...voice, sound, seconds }));
 		this.announcement = index ? locale.told(index) : locale.coverTold;
 		if (index === this.index && at >= 0) {
 			this.voiceAt = at;
 			if (hearing === this.#hearing) void this.hear(at);
 		}
-		return undefined;
+		return true;
 	}
 
 	async #endRecording() {
@@ -615,6 +609,8 @@ export class Studio {
 		const [moving] = this.pages.splice(from, 1);
 		this.pages.splice(to, 0, moving);
 		if (open) this.index = this.pages.findIndex(({ page }) => page.id === open);
+		// Only the front cover is decorated.
+		if (this.index) this.decorating = false;
 	}
 
 	/** Keeps the pages' order after `move`. */
@@ -685,7 +681,7 @@ export class Studio {
 		if (old) URL.revokeObjectURL(old);
 	}
 
-	/** Reads the open page's picture for the stage, keeping the last few decoded for going back and forth. */
+	/** Reads the open page's picture to show it, keeping the last few decoded for going back and forth. */
 	async #showPicture() {
 		const page = this.page;
 		if (!page) return;

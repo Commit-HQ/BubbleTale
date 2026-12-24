@@ -1,9 +1,9 @@
-// A mouth that talks: a line across where a mouth is, which the child puts there by dragging a character's button
-// onto it and then moves or stretches by its middle and its ends. While the page's voice plays, the part of the
-// picture under the line, half an ellipse, drops and rises like a ventriloquist's puppet's jaw, with a dark throat
-// in the gap. Nothing is recognised: the line is all there is, so a monster's mouth can be on its belly. How far it
-// opens follows how loud the voice is, so it works for any language, a song, or a miaow. The same drawing serves
-// the studio, the book, and the video, on the page or in a worker.
+// A mouth that talks: a line across where a mouth is, which the child draws there with a finger, and draws again to
+// change it. While the page's voice plays, the part of the picture under the line, half an ellipse, drops and rises
+// like a ventriloquist's puppet's jaw, with a dark throat in the gap. Nothing is recognised: the line is all there
+// is, so a monster's mouth can be on its belly. How far it opens follows how loud the voice is, so it works for any
+// language, a song, or a miaow. The same drawing serves the studio, the book, and the video, on the page or in a
+// worker.
 
 import { clamp01, type Context, type Point, type Rect } from './geometry.ts';
 
@@ -28,99 +28,82 @@ export function toScreen(at: Point, box: Rect): Point {
 	return { x: box.x + at.x * box.width, y: box.y + at.y * box.height };
 }
 
-/** Whether a point on the screen is on the picture in `box`. */
-export function onPicture(at: Point, box: Rect) {
-	return at.x >= box.x && at.y >= box.y && at.x <= box.x + box.width && at.y <= box.y + box.height;
-}
-
-/** How wide a new mouth is on the screen: a drawn character's, more or less, and never too small to hold. */
-export function newWidth(box: Rect) {
-	return Math.max(40, Math.min(box.width, box.height) * 0.14);
-}
-
-/** A level mouth `width` screen pixels wide, its middle at `centre`, on the picture in `box`. */
-export function mouthAt(centre: Point, width: number, box: Rect): Mouth {
-	return {
-		a: toShare({ x: centre.x - width / 2, y: centre.y }, box),
-		b: toShare({ x: centre.x + width / 2, y: centre.y }, box)
-	};
-}
-
 /** The middle of a mouth on the screen. */
-export function middleOf(mouth: Mouth, box: Rect): Point {
+function middleOf(mouth: Mouth, box: Rect): Point {
 	const a = toScreen(mouth.a, box);
 	const b = toScreen(mouth.b, box);
 	return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
-/**
- * A mouth as wide and turned as `mouth`, moved so its middle is at `centre` on the screen, as near as it can be
- * while all of it stays on the picture: it stops at the edge rather than shrinking against it.
- */
-export function moveMouth(mouth: Mouth, centre: Point, box: Rect): Mouth {
-	const a = toScreen(mouth.a, box);
-	const b = toScreen(mouth.b, box);
-	const half = { x: (b.x - a.x) / 2, y: (b.y - a.y) / 2 };
-	const within = (at: number, from: number, size: number, reach: number) =>
-		Math.max(from + reach, Math.min(from + size - reach, at));
-	const x = within(centre.x, box.x, box.width, Math.abs(half.x));
-	const y = within(centre.y, box.y, box.height, Math.abs(half.y));
-	return {
-		a: toShare({ x: x - half.x, y: y - half.y }, box),
-		b: toShare({ x: x + half.x, y: y + half.y }, box)
-	};
-}
+const apart = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 
-/** A mouth with one of its ends moved to `at` on the screen, turned around if it's now drawn right to left. */
-export function moveEnd(mouth: Mouth, end: 'a' | 'b', at: Point, box: Rect): Mouth {
-	return normalize({ ...mouth, [end]: toShare(at, box) });
-}
+/** How long a mouth's line is on the screen. */
+const longOf = (mouth: Mouth, box: Rect) => apart(toScreen(mouth.a, box), toScreen(mouth.b, box));
 
-/** How far `at` is from the line from `a` to `b`. */
-function fromLine(at: Point, a: Point, b: Point) {
-	const dx = b.x - a.x;
-	const dy = b.y - a.y;
-	const long = dx * dx + dy * dy;
-	const t = long ? clamp01(((at.x - a.x) * dx + (at.y - a.y) * dy) / long) : 0;
-	return Math.hypot(at.x - (a.x + t * dx), at.y - (a.y + t * dy));
-}
-
-/** How near a mouth's end or its line a finger takes hold of it, in screen pixels. */
-const reach = 22;
-
-/**
- * What a finger at `at` on the screen takes hold of among `mouths`: an end of one, which stretches or turns it, or
- * its line, which moves it; the nearest wins, and an end before a line.
- */
-export function partUnder(
-	mouths: (Mouth | undefined)[],
-	at: Point,
-	box: Rect
-): { at: number; part: 'a' | 'b' | 'line' } | undefined {
-	let found: { at: number; part: 'a' | 'b' | 'line' } | undefined;
-	let nearest = reach;
-	for (const [index, mouth] of mouths.entries()) {
-		if (!mouth) continue;
-		for (const end of ['a', 'b'] as const) {
-			const away = Math.hypot(
-				at.x - toScreen(mouth[end], box).x,
-				at.y - toScreen(mouth[end], box).y
-			);
-			if (away <= nearest) {
-				nearest = away;
-				found = { at: index, part: end };
-			}
+/** The two points of a line that are farthest from each other. */
+function corners(line: Point[]) {
+	let found = { a: line[0], b: line[0], long: 0 };
+	// A long line is thinned first: every point against every other is too much for a few hundred of them.
+	const step = Math.max(1, Math.floor(line.length / 60));
+	const some = line.filter((_, index) => index % step === 0 || index === line.length - 1);
+	for (const [index, a] of some.entries()) {
+		for (const b of some.slice(index + 1)) {
+			const long = apart(a, b);
+			if (long > found.long) found = { a, b, long };
 		}
 	}
-	if (found) return found;
-	nearest = reach;
+	return found;
+}
+
+/**
+ * The mouth a finger drew over the picture in `box`, from the points it went through on the screen: straight from
+ * the first to the last, as it was seen under the finger, however it wobbled between them. A finger that came back
+ * to where it began went round a mouth, whose width is the ring's, or back and forth over it, from its one corner to
+ * the other. A line shorter than `least` on the screen isn't a mouth.
+ */
+export function mouthFrom(line: Point[], box: Rect, least: number): Mouth | undefined {
+	const { a, b, long } = corners(line);
+	if (long < least) return undefined;
+	const between = (from: Point, to: Point) =>
+		normalize({ a: toShare(from, box), b: toShare(to, box) });
+	const [first, last] = [line[0], line.at(-1)!];
+	if (apart(first, last) >= Math.max(least, long / 2)) return between(first, last);
+	const xs = line.map(({ x }) => x);
+	const ys = line.map(({ y }) => y);
+	const [left, right] = [Math.min(...xs), Math.max(...xs)];
+	const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+	if (Math.min(right - left, bottom - top) < long * 0.35) return between(a, b);
+	const y = (top + bottom) / 2;
+	return between({ x: left, y }, { x: right, y });
+}
+
+/** Which of `mouths` one drawn on the picture in `box` goes over, by its place among them, or -1: it's drawn again. */
+export function mouthOver(drawn: Mouth, mouths: (Mouth | undefined)[], box: Rect) {
+	return nearest(middleOf(drawn, box), mouths, box, (mouth) =>
+		Math.max(16, Math.max(longOf(mouth, box), longOf(drawn, box)) * 0.6)
+	);
+}
+
+/** Which of `mouths` a tap at `at` on the screen is on, by its place among them, or -1. */
+export function mouthAt(at: Point, mouths: (Mouth | undefined)[], box: Rect) {
+	return nearest(at, mouths, box, (mouth) => Math.max(28, longOf(mouth, box) * 0.75));
+}
+
+/** The mouth whose middle is nearest to `at` among those no farther from it than `reach` says, or -1. */
+function nearest(
+	at: Point,
+	mouths: (Mouth | undefined)[],
+	box: Rect,
+	reach: (mouth: Mouth) => number
+) {
+	let found = -1;
+	let least = Infinity;
 	for (const [index, mouth] of mouths.entries()) {
 		if (!mouth) continue;
-		const away = fromLine(at, toScreen(mouth.a, box), toScreen(mouth.b, box));
-		if (away <= nearest) {
-			nearest = away;
-			found = { at: index, part: 'line' };
-		}
+		const away = apart(at, middleOf(mouth, box));
+		if (away >= least || away >= reach(mouth)) continue;
+		least = away;
+		found = index;
 	}
 	return found;
 }

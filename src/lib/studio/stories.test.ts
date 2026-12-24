@@ -139,12 +139,11 @@ describe('a story', () => {
 		expect(await tell('gone', 'x', 'x')).toBeUndefined();
 	});
 
-	it('has room for a few voices on a page, no more', async () => {
+	it('has room for any number of voices on a page, in the order they came', async () => {
 		await started('one');
-		for (let at = 0; at < stories.mostVoices + 2; at++) {
-			await tell('one', `v${at}`, `${at}`);
-		}
-		expect((await stories.getStory('a'))!.pages[0].voices).toHaveLength(stories.mostVoices);
+		const crowd = Array.from({ length: 30 }, (_, at) => `v${at}`);
+		for (const id of crowd) await tell('one', id, id);
+		expect((await stories.getStory('a'))!.pages[0].voices.map(({ id }) => id)).toEqual(crowd);
 	});
 
 	it('draws each voice’s mouth, and draws it again', async () => {

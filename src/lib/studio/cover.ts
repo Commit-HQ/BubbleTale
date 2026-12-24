@@ -162,6 +162,11 @@ export function pictureBox({ width, height }: Size): Rect {
 	return { x: width * 0.15, y: height * 0.1, width: width * 0.76, height: height * 0.76 };
 }
 
+/** Where the picture is on a page of `size`: all over it, or on the front cover in its place on the board. */
+export function pictureOn(size: Size, onCover: boolean): Rect {
+	return onCover ? pictureBox(size) : { x: 0, y: 0, width: size.width, height: size.height };
+}
+
 /**
  * The shape the front cover's picture is cut to, in `box`, where the picture is: the whole box, an oval in it, a
  * cloud as puffy as the box is wide and tall, or a heart or a star, which keep their own shape and stand in the
