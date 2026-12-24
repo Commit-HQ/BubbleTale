@@ -2,6 +2,20 @@
 
 What's new in each version of BubbleTale, newest first. The version a page was built from is in the footer of the stories' page and the privacy page.
 
+## 0.5.0 (2026-12-24)
+
+Mouths drawn with a finger, and a studio that fits a phone as well as a tablet ([ADR 0005](docs/adr/0005-mouths-drawn-on-a-large-page.md)).
+
+- Tap a face, and the page fills the screen, close to where you tapped. Run a finger across the mouth, from either side or round it, and it's a mouth, which bites twice to show it. If it isn't right, draw it again. A tap or two fingers bring the page closer to a mouth that's small.
+- A line over the mouth of someone who's already there draws theirs again and keeps what they said. Mouths are no longer moved or stretched by handles, and nothing is dragged onto the picture.
+- The page is as large as the screen lets it be: on a phone held upright, a page that stands is more than twice as wide as it was, and so is one that lies on a phone held sideways. The conversation is beside it or under it, whichever leaves the page larger.
+- A page can have any number of characters. There were four at most.
+- Someone new comes by one of two buttons: a face to tap, for a character in the picture, and a book to hold, for the narrator. Before, one button did both, and resting a finger on it recorded a narrator.
+- The button of a character who hasn't talked yet records as soon as it's pressed. Once they've talked, a tap plays it and holding it tells it again, as before.
+- What's next has a ring that spreads from it: the button to press, or the one to hold.
+- Moving a page, taking its picture again, deleting it, and making the video are behind three dots, with their names. A new page is the red button at the end of the strip.
+- The red button takes a picture as soon as the camera shows. Before, a press in the first moment did nothing.
+
 ## 0.4.5 (2026-12-23)
 
 Fixes, and a book that opens sooner.
