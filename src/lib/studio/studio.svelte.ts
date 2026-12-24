@@ -83,8 +83,6 @@ export class Studio {
 	view = $state<'camera' | 'page'>('camera');
 	/** Whether the camera is taking the open page's picture again rather than a new page. */
 	retaking = $state(false);
-	/** How many pictures have been taken since the studio opened, for the shutter's rest. */
-	shots = $state(0);
 
 	/** The camera, and what went wrong with it. */
 	stream = $state<MediaStream>();
@@ -295,11 +293,12 @@ export class Studio {
 
 	/**
 	 * Takes the camera's picture as a new page after the open one, or as the open page's picture again. It shows
-	 * at once; its files are written a moment later, in the order things were done.
+	 * at once; its files are written a moment later, in the order things were done. Says whether there was one to
+	 * take, which there isn't until the camera shows.
 	 */
 	snap(locale: { taken: (index: number) => string; coverTaken: string }) {
 		const video = this.video;
-		if (!video?.videoWidth || this.view !== 'camera') return;
+		if (!video?.videoWidth || this.view !== 'camera') return false;
 		wake();
 		const quality = pictureQuality[this.settings.pictures];
 		const camera = { width: video.videoWidth, height: video.videoHeight };
@@ -310,7 +309,6 @@ export class Studio {
 		const files = this.#shutter.take(video, crop, size, this.mirrored, shown, quality.jpeg);
 		click();
 		tap();
-		this.shots++;
 		const picture = crypto.randomUUID();
 		const page = this.retaking && this.page;
 		const id = page ? this.#retakePage(page, picture, files) : this.#addPage(picture, files, size);
@@ -319,6 +317,7 @@ export class Studio {
 		this.#keep(picture, shown);
 		void files.then(({ thumb }) => this.#setThumb(id, URL.createObjectURL(thumb)));
 		this.announcement = this.index ? locale.taken(this.index) : locale.coverTaken;
+		return true;
 	}
 
 	/** Gives the open page a new picture, whose files follow, and returns the page's ID. */

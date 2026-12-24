@@ -127,9 +127,7 @@
 	/** Takes a picture. It flashes white where the page then is, and until a moment later the studio takes no touches: a
 	 * second quick press on the red button is the same press, and mustn't land on what's there by then. */
 	function snap() {
-		const { shots } = studio;
-		studio.snap(t.studio);
-		if (studio.shots === shots) return;
+		if (!studio.snap(t.studio)) return;
 		taken = true;
 		setTimeout(() => (taken = false), 600);
 	}
@@ -426,12 +424,7 @@
 									{hint}
 								</p>
 							{/if}
-							<ShutterButton
-								label={t.studio.shutter}
-								shots={studio.shots}
-								disabled={!studio.stream}
-								onclick={snap}
-							/>
+							<ShutterButton label={t.studio.shutter} disabled={!studio.stream} onclick={snap} />
 						</div>
 					{:else if studio.cover}
 						<div
