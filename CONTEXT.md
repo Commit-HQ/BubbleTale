@@ -47,29 +47,33 @@ The size and proportions that every **Page** of a **Story** shares, set when its
 _Avoid_: aspect ratio, orientation (for a story), format
 
 **Voice**:
-What one character says on a **Page**, recorded while its **Character button** was held, with the **Mouth** that says it, or none for a narrator. A page has up to four voices, heard one after another, as characters answer each other; telling a voice again replaces it. The interface calls a voice a character ("lik"). The interface says a page is "told" ("ispričana") once one of its voices is.
+What one character says on a **Page**, recorded while its **Character button** was held, with the **Mouth** that says it, or none for a narrator. A page has any number of voices, heard one after another, as characters answer each other; telling a voice again replaces it. The interface calls a voice a character ("lik"). The interface says a page is "told" ("ispričana") once one of its voices is.
 _Avoid_: recording, audio, narration, voice-over, sound
 
 **Mouth**:
-A line across a mouth in a **Page**'s **Picture**, for one of its **Voices**, put there by dragging the voice's **Character button** onto the mouth, and moved or stretched to be as long or as short as the mouth is; the part of the picture under it drops and rises while that voice is heard, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
+A line across a mouth in a **Page**'s **Picture**, for one of its **Voices**, drawn there with a finger on the **Large page**, and drawn again when it isn't right; the part of the picture under it drops and rises while that voice is heard, like a puppet's jaw. Nothing in the picture is recognised: the line is all there is.
 _Avoid_: face detection, lip sync, animation
 
 ### Making and reading
 
 **Studio**:
-Where a **Story** is made: the camera taking a page's picture, or a page beside its **Conversation**, being told and given mouths, with the strip of the story's pages below. A page can also be watched there, alone, filling the screen as it will in the **Book**.
+Where a **Story** is made: the camera taking a page's picture, or the open page, as large as the screen lets it be, with its **Conversation** beside it or under it, and the strip of the story's pages. A page can also be watched there, alone, filling the screen as it will in the **Book**.
 _Avoid_: editor, recorder, creator
 
 **Shutter**:
-The big red button that takes a page's **Picture**. While a page is looked at, it goes to the camera for the next page instead.
+The big red button that takes a page's **Picture**, there while the camera is. The smaller red button at the end of the strip goes to the camera for a new page.
 _Avoid_: record button, capture button
 
+**Large page**:
+The open **Page** as large as the screen, over the **Studio**, for one thing: a finger draws a **Mouth** across it. A tap on the page in the studio opens it, close to where it was tapped, and the tick goes back with the mouth.
+_Avoid_: zoom, editor, drawing mode, full screen
+
 **Conversation**:
-Who says what on the open **Page**, beside it in the **Studio**: a row for each **Voice**, in the order they're heard, with its **Character button**, its name, how long it talked, and its controls, to hear it or delete it, and a row for someone new.
+Who says what on the open **Page**, beside it or under it in the **Studio**: a row for each **Voice**, in the order they're heard, with its **Character button**, a bar as long as it talked, which plays it, and a bin, and under the rows the two ways someone new comes: a dashed face, tapped, which opens the **Large page** for a mouth, and a dashed book, held, for a narrator.
 _Avoid_: timeline, script, dialogue, cast
 
 **Character button**:
-A round button in a **Voice**'s colour, at the start of its row in the **Conversation**, and a dashed one for someone new. Dragged onto the picture, it puts the voice's **Mouth** there; held still, it records the voice, like a walkie-talkie; tapped, it plays it.
+A round button in a **Voice**'s colour, at the start of its row in the **Conversation**. Held, it records the voice, like a walkie-talkie; tapped, it plays what was told. It never places a **Mouth**.
 _Avoid_: talk button, record button, avatar, chip
 
 **Book**:
@@ -98,8 +102,8 @@ _Avoid_: plugin, module
 
 - A **Story** has one or more **Pages**, all of one **Shape**, in the order they're read. A story left without pages is deleted.
 - A **Story** has one **Cover**, with one **Frame** and up to eight **Stickers**, which stay on the **Front cover** whichever page that is. Its first **Page** is always its **Front cover**: deleting that page makes the next one the cover, and moving another page first makes that one the cover. Its **Back cover** follows from its pages and is never kept.
-- A **Page** has exactly one **Picture**, and up to four **Voices**, each with at most one **Mouth**; only the voice heard moves its mouth. A mouth placed before its voice is told is a voice still to be told. Taking the picture again keeps the voices and lets the mouths go, since they were drawn on the old picture.
-- The **Shutter** makes pages; the **Character buttons** tell them and place their mouths; neither ever changes another page than the one it's used on.
+- A **Page** has exactly one **Picture**, and any number of **Voices**, each with at most one **Mouth**; only the voice heard moves its mouth. A mouth drawn before its voice is told is a voice still to be told. Taking the picture again keeps what was told and lets the mouths go, since they were drawn on the old picture.
+- The **Shutter** makes pages, the **Large page** gives their characters mouths, and the **Character buttons** tell them; none of them ever changes another page than the one it's used on.
 - A **Book** and a **Video** are the same **Story**, read or made into a file; neither is kept apart from it, and neither changes it.
 - Everything a **Story** is stays on the device it was made on. A **Video** leaves it only when a **Grown-up** shares it.
 
@@ -111,11 +115,15 @@ _Avoid_: plugin, module
 >
 > **Dev:** And the fox on that page answers the hedgehog?
 >
-> **Domain expert:** They drag the dashed button onto the fox's mouth, and it becomes the fox's, in the next colour: hold it and the fox talks, after the hedgehog. Only the fox's mouth moves while the fox is heard.
+> **Domain expert:** They tap the fox's face, and the page fills the screen, close to the fox. A finger across its mouth, and it's a mouth; the tick, and the fox has a button, in the next colour: hold it and the fox talks, after the hedgehog. Only the fox's mouth moves while the fox is heard.
+>
+> **Dev:** And if there are seven dwarfs on it?
+>
+> **Domain expert:** Then seven of them talk. A page has as many characters as the child gives it.
 >
 > **Dev:** And if they want a different drawing on that page?
 >
-> **Domain expert:** They take the page's picture again. What was told stays. The mouths go, because they were on the old drawing, and dragging each button back puts them on the new one in a second.
+> **Domain expert:** They take the page's picture again. What was told stays. The mouths go, because they were on the old drawing, and each character's row has a button to draw it one on the new picture.
 >
 > **Dev:** Can the book have a landscape cover and portrait pages?
 >
@@ -131,7 +139,7 @@ _Avoid_: plugin, module
 >
 > **Dev:** The child snapped the pages in the wrong order.
 >
-> **Domain expert:** They hold a page in the strip and drag it where it belongs, or move the open page with the arrows. Whatever they put first is the cover.
+> **Domain expert:** They hold a page in the strip and drag it where it belongs, or move the open page from behind the three dots. Whatever they put first is the cover.
 >
 > **Dev:** Grandma wants the book on her phone.
 >
@@ -142,4 +150,5 @@ _Avoid_: plugin, module
 - "Recording" ("snimka") meant both a **Voice** and a **Video**. A voice is what was told on a page; a video is the whole story made into a file.
 - "Book" ("knjiga") meant both the **Story** as kept and the **Book** as read. A story is what's kept; the book is how it's read.
 - "Talk button" ("žuti gumb") was the one yellow button held to tell a page, before each character had its own **Character button** (December 2026).
+- Dragging a **Character button** onto the picture, or "someone new" ("netko novi"), was how a **Mouth** was placed until it was drawn on the **Large page** (December 2026). "Someone new" is now a name for the two dashed buttons together.
 - "Pričalica" is the name the idea had among Commit's prototypes; the app is **BubbleTale**.

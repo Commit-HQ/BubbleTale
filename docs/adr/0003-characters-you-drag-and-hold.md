@@ -1,5 +1,7 @@
 # Characters you drag and hold
 
+_Replaced in part by [ADR 0005](0005-mouths-drawn-on-a-large-page.md), later in December 2026: mouths are drawn on a large page, and a character's button only talks._
+
 Each character on a page is a round button in its colour under the picture. Dragged onto the picture, it puts the character's mouth there; held still, it records what the character says, like a walkie-talkie; tapped, it plays it. A dashed button stands for someone new, and held without being dragged, it records a narrator, a voice with no mouth. The mouths on the picture are lines with a handle at each end, always there to move by the middle or stretch by an end. This replaced, in December 2026, the yellow talk button and the line a finger drew across a mouth after a smile button was pressed.
 
 Tried on a tablet, the old way wasn't clear: the mouth was a mode a child had to find behind a smile, the yellow button talked for whichever character was chosen, and on a phone the picture was small, the hand that showed how to draw sat in the middle of it, and nothing could be zoomed. Four ways were prototyped in the studio itself and tried on a tablet, and this one was chosen.
